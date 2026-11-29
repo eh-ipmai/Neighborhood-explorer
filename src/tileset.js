@@ -20,6 +20,8 @@ import {
 import { PROTEST_CHANTS } from "./streetlife.js";
 import { upgradeAtlasTo32Bit } from "./world32bit.js";
 import { bake32BitVehicleSprites } from "./vehicles32bit.js";
+import { computeBuildingVisualDims, computeBuildingCollisionRectPx } from "./subgrid.js";
+import { resolveCountryFlag } from "./biomes.js";
 
 export { HERO_OUTFITS };
 
@@ -2003,17 +2005,18 @@ function drawSignMarquee(
 }
 
 /**
- * Draw a tall metallic institutional flagpole with golden ball finial & waving flag (Schools & Civic Halls!).
+ * Draw a tall metallic institutional flagpole with golden ball finial & country-authentic waving flag
+ * (Schools, City Halls, Post Offices & Civic Halls!).
  */
-function drawFlagpole(
+export function drawFlagpole(
   ctx,
   x,
   baseY,
   poleH,
   {
-    flagA = "#d9362e",
-    flagB = "#f7f3e8",
-    canton = "#244c8a",
+    countryCode = "",
+    biomeConfig = null,
+    flagSpec = null,
     hd = 2,
     O = "#291a18",
   } = {}
@@ -2029,19 +2032,207 @@ function drawFlagpole(
   // Golden finial orb on top
   px(ctx, pxX - 1, topY - 2 * hd, hd + 2, 2 * hd, O);
   px(ctx, pxX, topY - 2 * hd + 1, hd, 2 * hd - 1, "#f4d35e");
-  // Waving striped banner flying to the right
+
+  const spec = flagSpec || resolveCountryFlag(countryCode, biomeConfig);
   const fw = 9 * hd;
   const fh = 6 * hd;
   const fx = pxX + hd;
   const fy = topY + hd;
   px(ctx, fx, fy - 1, fw + 1, fh + 2, O);
-  for (let row = 0; row < fh; row++) {
-    const wave = row >= Math.floor(fh / 2) ? 1 : 0;
-    const col = Math.floor(row / Math.max(1, hd)) % 2 === 0 ? flagA : flagB;
-    px(ctx, fx, fy + row, fw - wave, 1, col);
+
+  const layout = spec.layout || "us_stars";
+
+  if (layout === "israel") {
+    // Crisp white field, top & bottom deep blue horizontal stripes, blue Star of David center
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    px(ctx, fx, fy + hd, fw, hd, spec.stripe);
+    px(ctx, fx, fy + fh - 2 * hd, fw, hd, spec.stripe);
+    const cx = fx + Math.floor(fw / 2);
+    const cy = fy + Math.floor(fh / 2);
+    px(ctx, cx - hd, cy - hd, 2 * hd, 2 * hd, spec.stripe);
+    px(ctx, cx - Math.floor(hd * 1.5), cy - Math.floor(hd * 0.5), 3 * hd, hd, spec.stripe);
+    px(ctx, cx - Math.floor(hd * 0.5), cy - Math.floor(hd * 1.5), hd, 3 * hd, spec.stripe);
+    px(ctx, cx - Math.floor(hd * 0.5), cy - Math.floor(hd * 0.5), hd, hd, spec.bg);
+  } else if (layout === "v_tricolor") {
+    const w1 = Math.floor(fw / 3);
+    const w2 = Math.floor(fw / 3);
+    const w3 = fw - w1 - w2;
+    px(ctx, fx, fy, w1, fh, spec.c1);
+    px(ctx, fx + w1, fy, w2, fh, spec.c2);
+    px(ctx, fx + w1 + w2, fy, w3, fh, spec.c3);
+    if (spec.emblem) {
+      const ex = fx + Math.floor(fw / 2) - Math.floor(hd * 0.5);
+      const ey = fy + Math.floor(fh / 2) - Math.floor(hd * 0.5);
+      px(ctx, ex, ey, hd, hd, spec.emblem);
+    }
+  } else if (layout === "canada") {
+    const sideW = Math.floor(fw * 0.25);
+    px(ctx, fx, fy, sideW, fh, spec.side);
+    px(ctx, fx + sideW, fy, fw - sideW * 2, fh, spec.center);
+    px(ctx, fx + fw - sideW, fy, sideW, fh, spec.side);
+    // Crisp red maple leaf center
+    const cx = fx + Math.floor(fw / 2);
+    const cy = fy + Math.floor(fh / 2);
+    px(ctx, cx - hd, cy - hd, 2 * hd, 2 * hd, spec.leaf);
+    px(ctx, cx - Math.floor(hd * 1.5), cy - Math.floor(hd * 0.5), 3 * hd, hd, spec.leaf);
+    px(ctx, cx - Math.floor(hd * 0.5), cy - Math.floor(hd * 1.5), hd, 3 * hd, spec.leaf);
+  } else if (layout === "h_tricolor") {
+    const h1 = Math.floor(fh / 3);
+    const h2 = Math.floor(fh / 3);
+    const h3 = fh - h1 - h2;
+    px(ctx, fx, fy, fw, h1, spec.c1);
+    px(ctx, fx, fy + h1, fw, h2, spec.c2);
+    px(ctx, fx, fy + h1 + h2, fw, h3, spec.c3);
+    if (spec.emblem) {
+      px(ctx, fx + Math.floor(fw / 2) - Math.floor(hd * 0.5), fy + h1 + Math.floor(h2 / 2) - Math.floor(hd * 0.5), hd, hd, spec.emblem);
+    }
+  } else if (layout === "spain") {
+    const hBand = Math.max(hd, Math.floor(fh * 0.25));
+    px(ctx, fx, fy, fw, hBand, spec.top);
+    px(ctx, fx, fy + hBand, fw, fh - hBand * 2, spec.mid);
+    px(ctx, fx, fy + fh - hBand, fw, hBand, spec.top);
+    px(ctx, fx + 2 * hd, fy + hBand + Math.floor(hd * 0.5), hd + 1, fh - hBand * 2 - hd, spec.crest);
+  } else if (layout === "bicolor") {
+    const hTop = Math.floor(fh / 2);
+    px(ctx, fx, fy, fw, hTop, spec.top);
+    px(ctx, fx, fy + hTop, fw, fh - hTop, spec.bot);
+    if (spec.cantonStar) {
+      px(ctx, fx + hd, fy + Math.floor(hd * 0.5), hd, hd, spec.cantonStar);
+    }
+  } else if (layout === "nordic_cross") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    const cx = fx + Math.floor(fw * 0.34);
+    const cy = fy + Math.floor(fh * 0.5);
+    if (spec.border) {
+      px(ctx, cx - hd, fy, 2 * hd + 1, fh, spec.border);
+      px(ctx, fx, cy - hd, fw, 2 * hd + 1, spec.border);
+    }
+    px(ctx, cx - Math.floor(hd * 0.5), fy, hd + 1, fh, spec.cross);
+    px(ctx, fx, cy - Math.floor(hd * 0.5), fw, hd + 1, spec.cross);
+  } else if (layout === "swiss_cross") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    const cx = fx + Math.floor(fw / 2);
+    const cy = fy + Math.floor(fh / 2);
+    px(ctx, cx - Math.floor(hd * 0.5), cy - 2 * hd, hd, 4 * hd, spec.cross);
+    px(ctx, cx - 2 * hd, cy - Math.floor(hd * 0.5), 4 * hd, hd, spec.cross);
+  } else if (layout === "union_jack") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    // Crisp diagonals (St. Andrew / St. Patrick saltire), clamped strictly inside flag bounds
+    for (let s = 0; s < fw; s++) {
+      const dy = Math.round((s / Math.max(1, fw - 1)) * (fh - 1));
+      const dw = Math.min(hd, fw - s);
+      const y1 = Math.min(fh - hd, dy);
+      const y2 = Math.min(fh - hd, fh - 1 - dy);
+      px(ctx, fx + s, fy + y1, dw, hd, spec.white);
+      px(ctx, fx + s, fy + y2, dw, hd, spec.white);
+    }
+    // Central St. George's cross with white fimbriation
+    const cx = fx + Math.floor(fw / 2);
+    const cy = fy + Math.floor(fh / 2);
+    px(ctx, cx - hd, fy, 2 * hd, fh, spec.white);
+    px(ctx, fx, cy - hd, fw, 2 * hd, spec.white);
+    px(ctx, cx - Math.floor(hd * 0.5), fy, hd, fh, spec.red);
+    px(ctx, fx, cy - Math.floor(hd * 0.5), fw, hd, spec.red);
+  } else if (layout === "commonwealth_uk") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    const cw = Math.floor(fw * 0.48);
+    const ch = Math.floor(fh * 0.52);
+    const midX = Math.floor(cw / 2);
+    const midY = Math.floor(ch / 2);
+    px(ctx, fx, fy, cw, ch, spec.bg);
+    px(ctx, fx + midX - hd, fy, 2 * hd, ch, spec.white);
+    px(ctx, fx, fy + midY - hd, cw, 2 * hd, spec.white);
+    px(ctx, fx + midX - Math.floor(hd * 0.5), fy, hd, ch, spec.red);
+    px(ctx, fx, fy + midY - Math.floor(hd * 0.5), cw, hd, spec.red);
+    // Southern Cross stars on fly
+    px(ctx, fx + Math.floor(fw * 0.72), fy + hd, hd, hd, spec.star);
+    px(ctx, fx + Math.floor(fw * 0.62), fy + 3 * hd, hd, hd, spec.star);
+    px(ctx, fx + Math.floor(fw * 0.8), fy + 4 * hd, hd, hd, spec.star);
+  } else if (layout === "japan") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    const cx = fx + Math.floor(fw / 2);
+    const cy = fy + Math.floor(fh / 2);
+    px(ctx, cx - 2 * hd, cy - hd, 4 * hd, 2 * hd, spec.disc);
+    px(ctx, cx - hd, cy - 2 * hd, 2 * hd, 4 * hd, spec.disc);
+  } else if (layout === "south_korea") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    const cx = fx + Math.floor(fw / 2);
+    const cy = fy + Math.floor(fh / 2);
+    px(ctx, cx - Math.floor(hd * 1.5), cy - Math.floor(hd * 1.5), 3 * hd, Math.floor(hd * 1.5), spec.red);
+    px(ctx, cx - Math.floor(hd * 1.5), cy, 3 * hd, Math.floor(hd * 1.5), spec.blue);
+    // Corner trigram ticks
+    px(ctx, fx + hd, fy + hd, hd, hd, spec.dark);
+    px(ctx, fx + fw - 2 * hd, fy + hd, hd, hd, spec.dark);
+    px(ctx, fx + hd, fy + fh - 2 * hd, hd, hd, spec.dark);
+    px(ctx, fx + fw - 2 * hd, fy + fh - 2 * hd, hd, hd, spec.dark);
+  } else if (layout === "brazil") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    const cx = fx + Math.floor(fw / 2);
+    const cy = fy + Math.floor(fh / 2);
+    px(ctx, cx - 3 * hd, cy - hd, 6 * hd, 2 * hd, spec.diamond);
+    px(ctx, cx - 2 * hd, cy - 2 * hd, 4 * hd, 4 * hd, spec.diamond);
+    px(ctx, cx - hd, cy - hd, 2 * hd, 2 * hd, spec.globe);
+  } else if (layout === "greece") {
+    for (let row = 0; row < fh; row++) {
+      const col = Math.floor(row / Math.max(1, hd)) % 2 === 0 ? spec.a : spec.b;
+      px(ctx, fx, fy + row, fw, 1, col);
+    }
+    const cw = Math.floor(fw * 0.45);
+    const ch = Math.floor(fh * 0.55);
+    px(ctx, fx, fy, cw, ch, spec.a);
+    px(ctx, fx + Math.floor(cw / 2) - Math.floor(hd * 0.5), fy, hd, ch, spec.b);
+    px(ctx, fx, fy + Math.floor(ch / 2) - Math.floor(hd * 0.5), cw, hd, spec.b);
+  } else if (layout === "crescent") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    const cx = fx + Math.floor(fw * 0.44);
+    const cy = fy + Math.floor(fh / 2);
+    px(ctx, cx - hd, cy - Math.floor(hd * 1.5), 2 * hd, 3 * hd, spec.emblem);
+    px(ctx, cx, cy - hd, 2 * hd, 2 * hd, spec.bg);
+    px(ctx, cx + 2 * hd, cy - Math.floor(hd * 0.5), hd, hd, spec.emblem);
+  } else if (layout === "canton_stars") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    px(ctx, fx + hd, fy + hd, 2 * hd, 2 * hd, spec.star);
+    px(ctx, fx + 3 * hd + 1, fy + hd, hd, hd, spec.star);
+    px(ctx, fx + 3 * hd + 1, fy + 2 * hd + 1, hd, hd, spec.star);
+  } else if (layout === "chevron_bicolor") {
+    const hTop = Math.floor(fh / 2);
+    px(ctx, fx, fy, fw, hTop, spec.top);
+    px(ctx, fx, fy + hTop, fw, fh - hTop, spec.bot);
+    for (let row = 0; row < fh; row++) {
+      const dist = Math.abs(row - (fh - 1) / 2);
+      const triW = Math.max(1, Math.round((1 - dist / (fh * 0.5)) * fw * 0.48));
+      px(ctx, fx, fy + row, triW, 1, spec.tri);
+    }
+  } else if (layout === "chevron_stripes") {
+    for (let row = 0; row < fh; row++) {
+      const col = Math.floor(row / Math.max(1, hd)) % 2 === 0 ? spec.a : spec.b;
+      px(ctx, fx, fy + row, fw, 1, col);
+    }
+    for (let row = 0; row < fh; row++) {
+      const dist = Math.abs(row - (fh - 1) / 2);
+      const triW = Math.max(1, Math.round((1 - dist / (fh * 0.5)) * fw * 0.46));
+      px(ctx, fx, fy + row, triW, 1, spec.tri);
+    }
+    px(ctx, fx + hd, fy + Math.floor(fh / 2) - Math.floor(hd * 0.5), hd, hd, spec.star);
+  } else if (layout === "eu") {
+    px(ctx, fx, fy, fw, fh, spec.bg);
+    const cx = fx + Math.floor(fw / 2);
+    const cy = fy + Math.floor(fh / 2);
+    const halfHd = Math.floor(hd * 0.5);
+    px(ctx, cx - 2 * hd, cy - halfHd, hd, hd, spec.star);
+    px(ctx, cx + hd, cy - halfHd, hd, hd, spec.star);
+    px(ctx, cx - halfHd, cy - 2 * hd, hd, hd, spec.star);
+    px(ctx, cx - halfHd, cy + hd, hd, hd, spec.star);
+  } else {
+    // Classic US Stars & Stripes (default)
+    for (let row = 0; row < fh; row++) {
+      const wave = row >= Math.floor(fh / 2) ? 1 : 0;
+      const col = Math.floor(row / Math.max(1, hd)) % 2 === 0 ? spec.a || "#d9362e" : spec.b || "#f7f3e8";
+      px(ctx, fx, fy + row, fw - wave, 1, col);
+    }
+    px(ctx, fx, fy, Math.floor(fw * 0.45), Math.floor(fh * 0.52), spec.canton || "#244c8a");
+    px(ctx, fx + hd, fy + hd, hd, hd, spec.star || "#fff8dc");
   }
-  px(ctx, fx, fy, Math.floor(fw * 0.45), Math.floor(fh * 0.52), canton);
-  px(ctx, fx + hd, fy + hd, hd, hd, "#fff8dc");
 }
 
 /**
@@ -2671,82 +2862,26 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
   const O = "#291a18";
   const bSeed = Math.abs((minX * 19 + minY * 37 + (building.styleIndex || 1) * 11) | 0);
 
-  // Regularize visual building proportions so residential houses share a cohesive, handsome
-  // 32-bit New England neighborhood scale while schools, libraries, civic halls, firehouses,
-  // and commercial storefronts stand out at unmistakable institutional & village-center scale!
-  let bw;
-  let bh;
-  if (effectiveKind === "house") {
-    const rawW = footW - 2 * hd;
-    const tightCapW =
-      typeof building.maxVisualTilesW === "number" && building.maxVisualTilesW > 0
-        ? Math.max(24 * hd, building.maxVisualTilesW * tileSize - 2 * hd)
-        : 64 * hd;
-    bw = Math.min(tightCapW, Math.max(48 * hd, Math.min(64 * hd, rawW)));
-    bh = Math.max(52 * hd, Math.min(60 * hd, footH + 10 * hd));
-  } else if (effectiveKind === "duplex") {
-    const tightCapW =
-      typeof building.maxVisualTilesW === "number" && building.maxVisualTilesW > 0
-        ? Math.max(28 * hd, building.maxVisualTilesW * tileSize - 2 * hd)
-        : 72 * hd;
-    bw = Math.min(tightCapW, Math.max(54 * hd, Math.min(72 * hd, footW - 2 * hd)));
-    bh = Math.max(54 * hd, Math.min(64 * hd, footH + 10 * hd));
-  } else if (effectiveKind === "garage") {
-    bw = Math.max(24 * hd, Math.min(44 * hd, footW - 2 * hd));
-    bh = Math.max(28 * hd, Math.min(36 * hd, footH + 4 * hd));
-  } else if (effectiveKind === "greenhouse") {
-    bw = Math.max(36 * hd, Math.min(64 * hd, footW - 2 * hd));
-    bh = Math.max(36 * hd, Math.min(48 * hd, footH + 8 * hd));
-  } else if (
-    effectiveKind === "library" ||
-    effectiveKind === "school" ||
-    effectiveKind === "civic" ||
-    effectiveKind === "city_hall" ||
-    effectiveKind === "museum" ||
-    effectiveKind === "hospital_clinic"
-  ) {
-    bw = Math.max(66 * hd, Math.min(124 * hd, footW - 2 * hd));
-    bh = Math.max(62 * hd, Math.min(78 * hd, footH + 14 * hd));
-  } else if (
-    effectiveKind === "fire_station" ||
-    effectiveKind === "police_station" ||
-    effectiveKind === "post_office" ||
-    effectiveKind === "sanitation" ||
-    effectiveKind === "industrial" ||
-    effectiveKind === "transit_station"
-  ) {
-    bw = Math.max(58 * hd, Math.min(104 * hd, footW - 2 * hd));
-    bh = Math.max(56 * hd, Math.min(70 * hd, footH + 12 * hd));
-  } else if (
-    effectiveKind === "commercial" ||
-    effectiveKind === "bakery_cafe" ||
-    effectiveKind === "corner_market" ||
-    effectiveKind === "office_plaza"
-  ) {
-    bw = Math.max(52 * hd, Math.min(92 * hd, footW - 2 * hd));
-    bh = Math.max(52 * hd, Math.min(66 * hd, footH + 12 * hd));
-  } else if (effectiveKind === "apartments") {
-    bw = Math.max(54 * hd, Math.min(96 * hd, footW - 2 * hd));
-    bh = Math.max(60 * hd, Math.min(78 * hd, footH + 16 * hd));
-  } else {
-    bw = Math.max(20 * hd, footW - 2 * hd);
-    bh = Math.max(24 * hd, footH + 6 * hd);
-  }
+  // Regularize visual building proportions via shared single-source-of-truth dims
+  // so rendered sprites and 4px subgrid collision ALWAYS match 1-to-1!
+  const { bw, bh } = computeBuildingVisualDims(building, tileSize, effectiveKind);
 
   const isTallLandmark =
     effectiveKind === "school" ||
     effectiveKind === "library" ||
     effectiveKind === "civic" ||
-    effectiveKind === "fire_station";
+    effectiveKind === "fire_station" ||
+    effectiveKind === "city_hall";
   const hasBladeOrFlag =
     isTallLandmark ||
+    effectiveKind === "post_office" ||
     effectiveKind === "commercial" ||
     effectiveKind === "bakery_cafe" ||
     effectiveKind === "corner_market" ||
     effectiveKind === "office_plaza";
   const insetBottom = 1 * hd;
   const extraTop = isTallLandmark ? 28 * hd : effectiveKind === "office_plaza" || effectiveKind === "apartments" ? 18 * hd : 14 * hd;
-  const padSide = Math.max(hasBladeOrFlag ? 12 * hd : 4 * hd, Math.ceil(Math.max(0, bw - footW) / 2) + (hasBladeOrFlag ? 10 * hd : 4 * hd));
+  const padSide = Math.max(hasBladeOrFlag ? 14 * hd : 4 * hd, Math.ceil(Math.max(0, bw - footW) / 2) + (hasBladeOrFlag ? 14 * hd : 4 * hd));
   const padTop = Math.max(extraTop, bh - footH + extraTop);
   const padBottom = 6 * hd;
   const canvasW = footW + padSide * 2;
@@ -2857,8 +2992,8 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
       px(ctx, midX - 3 * hd, ty + 4 * hd, 6 * hd, 6 * hd, "#ffffff");
       px(ctx, midX, ty + 5 * hd, hd, 3 * hd, O);
       px(ctx, midX, ty + 7 * hd, 2 * hd, hd, O);
-      drawFlagpole(ctx, bx + 2 * hd, wallY + wallH + 2 * hd, wallH + roofH + 8 * hd, { hd, O });
-      drawFlagpole(ctx, bx + bw - 2 * hd, wallY + wallH + 2 * hd, wallH + roofH + 8 * hd, { hd, O });
+      drawFlagpole(ctx, bx + 2 * hd, wallY + wallH + 2 * hd, wallH + roofH + 8 * hd, { biomeConfig, hd, O });
+      drawFlagpole(ctx, bx + bw - 2 * hd, wallY + wallH + 2 * hd, wallH + roofH + 8 * hd, { biomeConfig, hd, O });
     } else if (effectiveKind === "police_station") {
       // Bold royal-blue precinct stripe + glowing blue globe precinct lamps!
       px(ctx, bx, wallY + 3 * hd, bw, 3 * hd, "#1c4a8f");
@@ -2890,7 +3025,7 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
       px(ctx, pbx - 1, pby - 1, 6 * hd + 2, 8 * hd + 2, O);
       px(ctx, pbx, pby, 6 * hd, 8 * hd, boxCol);
       px(ctx, pbx + hd, pby + 2 * hd, 4 * hd, hd, "#ffffff");
-      drawFlagpole(ctx, bx + bw - 3 * hd, wallY + wallH + 2 * hd, wallH + roofH + 6 * hd, { hd, O });
+      drawFlagpole(ctx, bx + bw - 3 * hd, wallY + wallH + 2 * hd, wallH + roofH + 6 * hd, { biomeConfig, hd, O });
     } else if (effectiveKind === "sanitation" || effectiveKind === "industrial") {
       // Overhead roll-up steel bays + yellow safety bollards (+ green/blue recycling bins for DPW!)
       const bayCount = bw >= 52 * hd ? 2 : 1;
@@ -3776,7 +3911,7 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
     }
 
     // Tall Institutional Flagpole proudly flying beside the school entrance!
-    drawFlagpole(ctx, bx + bw + 2 * hd, wallY + wallH + 2 * hd, wallH + roofH + 10 * hd, { hd, O });
+    drawFlagpole(ctx, bx + bw + 2 * hd, wallY + wallH + 2 * hd, wallH + roofH + 10 * hd, { biomeConfig, hd, O });
     drawAddressPlaque(ctx, building, midX, by + 2 * hd, bw, O);
     return { canvas, offsetX: -padSide, offsetY: -padTop };
   }
@@ -4099,7 +4234,7 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
         hd,
         O,
       });
-      drawFlagpole(ctx, bx + bw + 2 * hd, wallY + wallH + 2 * hd, wallH + roofH + 8 * hd, { hd, O });
+      drawFlagpole(ctx, bx + bw + 2 * hd, wallY + wallH + 2 * hd, wallH + roofH + 8 * hd, { biomeConfig, hd, O });
     }
 
     // Arched Sanctuary / Civic Double Entrance Doors + Wide Ceremonial Stone Steps
@@ -5111,10 +5246,6 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
  * 100% pure discrete pixels (zero 3D polygons), preserving every real house color!
  */
 export function bake32BitHouseStack(building, tileSize = 16, colorOverrideMap = {}, biomeConfig = null) {
-  const hdTile = tileSize * 2; // 32 native pixels per tile (__pixelScale = 0.5)
-  const { minX, minY, maxX, maxY } = building.bounds;
-  const footW = (maxX - minX + 1) * hdTile;
-  const footH = (maxY - minY + 1) * hdTile;
   const style = resolveHouseStyle(building, colorOverrideMap, biomeConfig);
   const houseStyleMode = biomeConfig?.houseStyle || "new_england";
   const allowRoofLeaves = biomeConfig ? Boolean(biomeConfig.hasFallenLeaves) : true;
@@ -5123,6 +5254,9 @@ export function bake32BitHouseStack(building, tileSize = 16, colorOverrideMap = 
     houseStyleMode === "bauhaus_white" ||
     houseStyleMode === "desert_stucco";
   const kind = style.overrideKind || building.kind || "house";
+  const colRect = computeBuildingCollisionRectPx(building, tileSize, kind);
+  const footW = Math.max(24, Math.round(colRect.width * 2));
+  const footH = Math.max(24, Math.round(colRect.height * 2));
   const category = getBuildingVisualCategory(building, colorOverrideMap);
   const O = "#291a18";
   const inset = 3;
@@ -5370,6 +5504,10 @@ export function bake32BitHouseStack(building, tileSize = 16, colorOverrideMap = 
 
   return {
     layers: [wall.canvas, eaves.canvas, roof.canvas, ridge.canvas],
+    baseX: colRect.left,
+    baseY: colRect.top,
+    rectW: colRect.width,
+    rectH: colRect.height,
     isTall:
       kind === "apartments" ||
       kind === "school" ||

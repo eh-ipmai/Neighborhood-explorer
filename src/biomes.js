@@ -732,13 +732,99 @@ export function getBiomeConfig(biomeOrWorldMap = null) {
         });
 
   const explicitSeason = wm.meta?.season;
+  const resolvedCountryCode =
+    String(wm.meta?.countryCode || "").trim().toLowerCase() ||
+    (isNewton ? "us" : isIsraelLocation({ lat: wm.origin?.lat, lon: wm.origin?.lon, townName: wm.meta?.townName || "" }) ? "il" : "");
+
+  let finalCfg;
   if (explicitSeason && SEASONS[explicitSeason]) {
-    return applySeasonToBiomeConfig(baseCfg, explicitSeason, quirks);
+    finalCfg = applySeasonToBiomeConfig(baseCfg, explicitSeason, quirks);
+  } else if (quirks.length > 0) {
+    finalCfg = { ...baseCfg, quirks };
+  } else {
+    finalCfg = { ...baseCfg };
   }
-  if (quirks.length > 0) {
-    return { ...baseCfg, quirks };
+  if (resolvedCountryCode) {
+    finalCfg.countryCode = resolvedCountryCode;
   }
-  return baseCfg;
+  return finalCfg;
+}
+
+/**
+ * Country-specific 32-bit pixel flag definitions for Schools, City Halls, Post Offices & Civic Halls.
+ */
+export const COUNTRY_FLAGS = {
+  us: { id: "us", layout: "us_stars", a: "#d9362e", b: "#f7f3e8", canton: "#1f3d7a", star: "#fff8dc" },
+  il: { id: "il", layout: "israel", bg: "#ffffff", stripe: "#0038b8" },
+  fr: { id: "fr", layout: "v_tricolor", c1: "#0055a4", c2: "#ffffff", c3: "#ef4135" },
+  it: { id: "it", layout: "v_tricolor", c1: "#009246", c2: "#ffffff", c3: "#ce2b37" },
+  ie: { id: "ie", layout: "v_tricolor", c1: "#169b62", c2: "#ffffff", c3: "#ff883e" },
+  be: { id: "be", layout: "v_tricolor", c1: "#1c1c1e", c2: "#fdda24", c3: "#ef3340" },
+  mx: { id: "mx", layout: "v_tricolor", c1: "#006847", c2: "#ffffff", c3: "#ce1126", emblem: "#8c5a2b" },
+  ro: { id: "ro", layout: "v_tricolor", c1: "#002b7f", c2: "#fcd116", c3: "#ce1126" },
+  pe: { id: "pe", layout: "v_tricolor", c1: "#d91023", c2: "#ffffff", c3: "#d91023" },
+  ng: { id: "ng", layout: "v_tricolor", c1: "#008751", c2: "#ffffff", c3: "#008751" },
+  pt: { id: "pt", layout: "v_tricolor", c1: "#006600", c2: "#ff0000", c3: "#ff0000", emblem: "#ffcc00" },
+  ca: { id: "ca", layout: "canada", side: "#d80621", center: "#ffffff", leaf: "#d80621" },
+  gb: { id: "gb", layout: "union_jack", bg: "#012169", white: "#ffffff", red: "#c8102e" },
+  uk: { id: "gb", layout: "union_jack", bg: "#012169", white: "#ffffff", red: "#c8102e" },
+  au: { id: "au", layout: "commonwealth_uk", bg: "#012169", white: "#ffffff", red: "#c8102e", star: "#ffffff" },
+  nz: { id: "nz", layout: "commonwealth_uk", bg: "#012169", white: "#ffffff", red: "#c8102e", star: "#e02430" },
+  de: { id: "de", layout: "h_tricolor", c1: "#1a1a1d", c2: "#dd0000", c3: "#ffce00" },
+  nl: { id: "nl", layout: "h_tricolor", c1: "#ae1c28", c2: "#ffffff", c3: "#21468b" },
+  lu: { id: "lu", layout: "h_tricolor", c1: "#ed2939", c2: "#ffffff", c3: "#00a1de" },
+  at: { id: "at", layout: "h_tricolor", c1: "#ed2939", c2: "#ffffff", c3: "#ed2939" },
+  es: { id: "es", layout: "spain", top: "#aa151b", mid: "#f1bf00", crest: "#8f3c1e" },
+  hu: { id: "hu", layout: "h_tricolor", c1: "#cd2a3e", c2: "#ffffff", c3: "#436f4d" },
+  bg: { id: "bg", layout: "h_tricolor", c1: "#ffffff", c2: "#00966e", c3: "#d62612" },
+  hr: { id: "hr", layout: "h_tricolor", c1: "#ff0000", c2: "#ffffff", c3: "#171796", emblem: "#d92020" },
+  ar: { id: "ar", layout: "h_tricolor", c1: "#74acdf", c2: "#ffffff", c3: "#74acdf", emblem: "#f6b40e" },
+  in: { id: "in", layout: "h_tricolor", c1: "#ff9933", c2: "#ffffff", c3: "#138808", emblem: "#000080" },
+  co: { id: "co", layout: "h_tricolor", c1: "#fcd116", c2: "#003893", c3: "#ce1126" },
+  eg: { id: "eg", layout: "h_tricolor", c1: "#ce1126", c2: "#ffffff", c3: "#1a1a1d", emblem: "#c09300" },
+  pl: { id: "pl", layout: "bicolor", top: "#ffffff", bot: "#dc143c" },
+  ua: { id: "ua", layout: "bicolor", top: "#0057b7", bot: "#ffd700" },
+  id: { id: "id", layout: "bicolor", top: "#ce1126", bot: "#ffffff" },
+  sg: { id: "sg", layout: "bicolor", top: "#ef3340", bot: "#ffffff", cantonStar: "#ffffff" },
+  no: { id: "no", layout: "nordic_cross", bg: "#ba0c2f", border: "#ffffff", cross: "#00205b" },
+  is: { id: "is", layout: "nordic_cross", bg: "#02529c", border: "#ffffff", cross: "#dc1e35" },
+  se: { id: "se", layout: "nordic_cross", bg: "#006aa7", border: null, cross: "#fecc00" },
+  dk: { id: "dk", layout: "nordic_cross", bg: "#c60c30", border: null, cross: "#ffffff" },
+  fi: { id: "fi", layout: "nordic_cross", bg: "#ffffff", border: null, cross: "#003580" },
+  ch: { id: "ch", layout: "swiss_cross", bg: "#d52b1e", cross: "#ffffff" },
+  jp: { id: "jp", layout: "japan", bg: "#ffffff", disc: "#bc002d" },
+  bd: { id: "bd", layout: "japan", bg: "#006a4e", disc: "#f42a41" },
+  kr: { id: "kr", layout: "south_korea", bg: "#ffffff", red: "#cd2e3a", blue: "#0047a0", dark: "#1a1a1d" },
+  br: { id: "br", layout: "brazil", bg: "#009c3b", diamond: "#ffdf00", globe: "#002776" },
+  gr: { id: "gr", layout: "greece", a: "#0d5eaf", b: "#ffffff" },
+  tr: { id: "tr", layout: "crescent", bg: "#e30a17", emblem: "#ffffff" },
+  ma: { id: "ma", layout: "crescent", bg: "#c1272d", emblem: "#006233" },
+  cn: { id: "cn", layout: "canton_stars", bg: "#de2910", star: "#ffde00" },
+  tw: { id: "tw", layout: "us_stars", a: "#fe0000", b: "#fe0000", canton: "#000095", star: "#ffffff" },
+  cz: { id: "cz", layout: "chevron_bicolor", top: "#ffffff", bot: "#d7141a", tri: "#11457e" },
+  pr: { id: "pr", layout: "chevron_stripes", a: "#ed0000", b: "#ffffff", tri: "#0050f0", star: "#ffffff" },
+  cu: { id: "cu", layout: "chevron_stripes", a: "#002a8f", b: "#ffffff", tri: "#cf142b", star: "#ffffff" },
+  za: { id: "za", layout: "h_tricolor", c1: "#e03c31", c2: "#007749", c3: "#001489", emblem: "#ffb81c" },
+  th: { id: "th", layout: "h_tricolor", c1: "#a51931", c2: "#2d2a4a", c3: "#a51931" },
+  eu: { id: "eu", layout: "eu", bg: "#003399", star: "#ffcc00" },
+};
+
+/**
+ * Resolve the country flag specification for any countryCode (ISO 3166-1 alpha-2)
+ * with graceful regional fallback when only biomeConfig is provided.
+ */
+export function resolveCountryFlag(countryCode = "", biomeConfig = null) {
+  const cc = String(countryCode || biomeConfig?.countryCode || "").trim().toLowerCase();
+  if (cc && COUNTRY_FLAGS[cc]) {
+    return COUNTRY_FLAGS[cc];
+  }
+  const bId = String(biomeConfig?.id || "").toLowerCase();
+  if (bId.startsWith("israel_")) return COUNTRY_FLAGS.il;
+  if (bId === "east_asian_urban") return COUNTRY_FLAGS.jp;
+  if (bId === "tundra") return COUNTRY_FLAGS.is;
+  if (bId === "alpine") return COUNTRY_FLAGS.ch;
+  if (bId === "european_historic") return COUNTRY_FLAGS.eu;
+  return COUNTRY_FLAGS.us;
 }
 
 /**

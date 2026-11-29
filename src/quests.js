@@ -107,12 +107,29 @@ export function snapToWalkableTile(worldMap, targetX, targetY, maxRadius = 10, a
   const collision = worldMap.layers.collision;
   const tileSize = worldMap.tileSize || 16;
   const subgrid = getNavigationSubgrid(worldMap);
-  const useSub = Boolean(subgrid && subgrid.hasVectorRoads);
+  const useSub = Boolean(subgrid && (subgrid.hasVectorRoads || subgrid.hasPerAddressBuildings));
 
   const isRoadId = (id) => id === 2 || id === 3 || id === 4 || id === 12 || id === 13;
 
-  // When 4px vectorRoads subgrid is active, verify the player's 10x10 hitbox centered on (tx, ty)
-  // is completely clear of solid sub-cells (walls/medians/water) AND paved vector road lanes!
+  // When 4px subgrid is active, verify the player's 10x10 hitbox centered on (tx, ty)
+  // is completely clear of solid sub-cells (walls/medians/water) AND paved road lanes!
+  const isTileSubgridNonSolid = (tx, ty) => {
+    if (!useSub) return collision[ty * width + tx] === 0;
+    const cx = tx * tileSize + tileSize * 0.5;
+    const cy = ty * tileSize + tileSize * 0.5;
+    const sc = subgrid.subCellSize;
+    const left = Math.floor((cx - 5) / sc);
+    const right = Math.floor((cx + 4.999) / sc);
+    const top = Math.floor((cy - 5) / sc);
+    const bottom = Math.floor((cy + 4.999) / sc);
+    for (let sy = top; sy <= bottom; sy++) {
+      for (let sx = left; sx <= right; sx++) {
+        if (subgrid.isSolidAtSub(sx, sy)) return false;
+      }
+    }
+    return true;
+  };
+
   const isTileSubgridClear = (tx, ty) => {
     if (!useSub) return true;
     const cx = tx * tileSize + tileSize * 0.5;
@@ -187,9 +204,9 @@ export function snapToWalkableTile(worldMap, targetX, targetY, maxRadius = 10, a
 
   const considerTile = (tx, ty) => {
     const idx = ty * width + tx;
-    if (collision[idx] !== 0) return;
+    if (!isTileSubgridNonSolid(tx, ty)) return;
     if (isRoadId(base[idx]) || !isTileSubgridClear(tx, ty)) {
-      if (!roadFallback && (!useSub || !subgrid.isSolidAtSub(tx * subgrid.div + 2, ty * subgrid.div + 2))) {
+      if (!roadFallback && isTileSubgridNonSolid(tx, ty)) {
         roadFallback = { x: tx, y: ty };
       }
       return;

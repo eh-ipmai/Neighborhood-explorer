@@ -94,6 +94,12 @@ function isHighwayRoadName(name = "") {
 export function classifyVectorRoad(tags = {}, scaleMetersPerTile = 6) {
   const hw = String(tags.highway || "").toLowerCase();
   if (!DRIVABLE_OSM_HIGHWAYS.has(hw)) return null;
+  // Skip underground road tunnels (keeping surface building_passage archways walkable/visible)
+  const tun = String(tags.tunnel || "").toLowerCase();
+  const layer = Number(tags.layer);
+  if (tun === "yes" || tun === "culvert" || (Number.isFinite(layer) && layer < 0 && tun && tun !== "building_passage")) {
+    return null;
+  }
 
   const oneway = isOnewayTag(tags);
   const reverseOneway = String(tags.oneway || "").trim() === "-1";
@@ -454,10 +460,11 @@ function projectPointToPolyline(px, py, pts) {
  * parallel one-way highway carriageways (universal: works on Route 9, interstates,
  * dual-carriageway boulevards anywhere on Earth!).
  */
-function extractDualCarriagewayMedians(roads, crosswalks) {
+function extractDualCarriagewayMedians(roads, crosswalks, drivingSide = "right") {
   const hwOneWay = roads.filter((r) => r.cls === "highway" && r.oneway && !r.isLink && r.ptsObj.length >= 2);
   if (hwOneWay.length < 2) return [];
 
+  const sideSign = drivingSide === "left" ? -1 : 1;
   const medians = [];
   const usedSamples = new Set();
 
@@ -485,10 +492,11 @@ function extractDualCarriagewayMedians(roads, crosswalks) {
       const s = samplePolylineAtDist(rA.ptsObj, d);
       if (!s) continue;
 
-      // Left-hand normal in screen Y-down coords:
-      // East (1, 0) -> left is North (0, -1) = (ty, -tx)!
-      const lnx = s.ty;
-      const lny = -s.tx;
+      // Inward median normal in screen Y-down coords:
+      // Right-hand traffic (US/Europe/Israel): median sits to the LEFT of travel -> (ty, -tx)
+      // Left-hand traffic (UK/Japan/Australia): median sits to the RIGHT of travel -> (-ty, tx)
+      const lnx = s.ty * sideSign;
+      const lny = -s.tx * sideSign;
 
       // Skip right through crosswalks so median opens cleanly at pedestrian crossings
       let nearCross = false;
@@ -551,7 +559,137 @@ function extractDualCarriagewayMedians(roads, crosswalks) {
     flushChain();
   }
 
-  return medians;
+  return clipMediansAtCrossStreets(medians, roads, crosswalks);
+}
+
+/**
+ * Split / trim divided-highway Jersey medians wherever a non-highway cross-street
+ * (e.g., Centre Street crossing Route 9) or pedestrian crosswalk passes through,
+ * guaranteeing that visual concrete barriers and 4px subgrid collision ALWAYS open
+ * cleanly at every real intersection!
+ */
+export function clipMediansAtCrossStreets(medians, roads = [], crosswalks = []) {
+  if (!Array.isArray(medians) || medians.length === 0) return [];
+
+  const crossRoads = [];
+  for (const r of roads || []) {
+    if (!r || r.cls === "highway") continue;
+    const ptsObj = Array.isArray(r.ptsObj)
+      ? r.ptsObj
+      : unpackFlatPts(r.pts || []);
+    if (ptsObj.length < 2) continue;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of ptsObj) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const clearDist = Math.max(1.05, (r.widthTiles || 1.2) * 0.55 + 0.45);
+    crossRoads.push({
+      ptsObj,
+      clearDist,
+      minX: minX - clearDist,
+      maxX: maxX + clearDist,
+      minY: minY - clearDist,
+      maxY: maxY + clearDist,
+    });
+  }
+
+  const cws = Array.isArray(crosswalks) ? crosswalks : [];
+  if (crossRoads.length === 0 && cws.length === 0) return medians;
+
+  const isBlockedAt = (x, y) => {
+    for (let i = 0; i < cws.length; i++) {
+      const cw = cws[i];
+      if (Math.hypot(x - cw.x, y - cw.y) < 1.15) return true;
+    }
+    for (let i = 0; i < crossRoads.length; i++) {
+      const cr = crossRoads[i];
+      if (x < cr.minX || x > cr.maxX || y < cr.minY || y > cr.maxY) continue;
+      const proj = projectPointToPolyline(x, y, cr.ptsObj);
+      if (proj.dist <= cr.clearDist) return true;
+    }
+    return false;
+  };
+
+  const out = [];
+  for (const m of medians) {
+    const ptsObj = unpackFlatPts(m?.pts || []);
+    if (ptsObj.length < 2) continue;
+    const len = polylineLength(ptsObj);
+    if (len < 0.35) continue;
+
+    // Fast path: if no cross-road or crosswalk comes near this median's bbox, keep verbatim
+    let mMinX = Infinity;
+    let mMaxX = -Infinity;
+    let mMinY = Infinity;
+    let mMaxY = -Infinity;
+    for (const p of ptsObj) {
+      if (p.x < mMinX) mMinX = p.x;
+      if (p.x > mMaxX) mMaxX = p.x;
+      if (p.y < mMinY) mMinY = p.y;
+      if (p.y > mMaxY) mMaxY = p.y;
+    }
+    let mightIntersect = false;
+    for (let i = 0; i < cws.length; i++) {
+      const cw = cws[i];
+      if (cw.x >= mMinX - 1.2 && cw.x <= mMaxX + 1.2 && cw.y >= mMinY - 1.2 && cw.y <= mMaxY + 1.2) {
+        mightIntersect = true;
+        break;
+      }
+    }
+    if (!mightIntersect) {
+      for (let i = 0; i < crossRoads.length; i++) {
+        const cr = crossRoads[i];
+        if (cr.maxX >= mMinX && cr.minX <= mMaxX && cr.maxY >= mMinY && cr.minY <= mMaxY) {
+          mightIntersect = true;
+          break;
+        }
+      }
+    }
+    if (!mightIntersect) {
+      out.push(m);
+      continue;
+    }
+
+    const step = 0.5;
+    let run = [];
+    const flushRun = () => {
+      if (run.length >= 2) {
+        const simp = simplifyFloatPolyline(run, 0.05);
+        if (simp.length >= 2 && polylineLength(simp) >= 0.35) {
+          const flat = [];
+          for (const p of simp) flat.push(round2(p.x), round2(p.y));
+          out.push({ pts: flat });
+        }
+      }
+      run = [];
+    };
+
+    for (let d = 0; d <= len + 1e-6; d += step) {
+      const s = samplePolylineAtDist(ptsObj, Math.min(d, len));
+      if (!s) continue;
+      if (isBlockedAt(s.x, s.y)) {
+        flushRun();
+      } else {
+        run.push({ x: s.x, y: s.y });
+      }
+    }
+    flushRun();
+  }
+  return out;
+}
+
+function unpackFlatPts(flat) {
+  const pts = [];
+  for (let i = 0; i + 1 < flat.length; i += 2) {
+    pts.push({ x: flat[i], y: flat[i + 1] });
+  }
+  return pts;
 }
 
 /**
@@ -560,7 +698,7 @@ function extractDualCarriagewayMedians(roads, crosswalks) {
  */
 export function extractVectorRoadsFromOsm(
   elements,
-  { width, height, mapCenter, origin, scaleMetersPerTile = 6, labelMode = "bilingual" } = {}
+  { width, height, mapCenter, origin, scaleMetersPerTile = 6, labelMode = "bilingual", drivingSide = "right" } = {}
 ) {
   const center = mapCenter || origin || { lat: 42.3292, lon: -71.1942 };
   const nodeMap = new Map();
@@ -714,7 +852,7 @@ export function extractVectorRoadsFromOsm(
   }
 
   // Automatically extract curved concrete Jersey medians between parallel opposing highway ways
-  const medians = extractDualCarriagewayMedians(internalRoads, crosswalks);
+  const medians = extractDualCarriagewayMedians(internalRoads, crosswalks, drivingSide);
 
   // Clean serialized road objects (drop temporary ptsObj/bbox)
   const roads = internalRoads.map(({ ptsObj: _p, bbox: _b, isLink: _l, ...clean }) => clean);
@@ -1051,7 +1189,10 @@ export function createVectorRoadRenderer(worldMap, chunkTiles = 8, biomeConfig =
   // Sort strictly by visual hierarchy: residential -> main -> highway
   parsedRoads.sort((a, b) => (CLASS_ORDER[a.cls] || 0) - (CLASS_ORDER[b.cls] || 0));
 
-  const parsedMedians = (vr.medians || [])
+  const crosswalks = vr.crosswalks || [];
+  const turningCircles = vr.turningCircles || [];
+  const cleanMedians = clipMediansAtCrossStreets(vr.medians || [], vr.roads || [], crosswalks);
+  const parsedMedians = cleanMedians
     .map((m) => {
       const pts = unpackPts(m.pts || []);
       if (pts.length < 2) return null;
@@ -1069,8 +1210,6 @@ export function createVectorRoadRenderer(worldMap, chunkTiles = 8, biomeConfig =
     })
     .filter(Boolean);
 
-  const crosswalks = vr.crosswalks || [];
-  const turningCircles = vr.turningCircles || [];
   const junctions = buildJunctionGraph(parsedRoads);
 
   // Build spatial chunk buckets so each chunk only touches local roads/crosswalks/junctions
@@ -1296,7 +1435,7 @@ export function createVectorRoadRenderer(worldMap, chunkTiles = 8, biomeConfig =
     const localMedians = queryUnique(medianBuckets, tx0, ty0, tx1, ty1);
     const localJunctions = queryUnique(junctionBuckets, tx0, ty0, tx1, ty1);
 
-    if (roads.length === 0 && localCircles.length === 0 && localCrosswalks.length === 0) {
+    if (roads.length === 0 && localCircles.length === 0 && localCrosswalks.length === 0 && localMedians.length === 0) {
       return;
     }
 

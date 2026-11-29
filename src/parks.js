@@ -31,8 +31,25 @@ export function buildParkFeatures(worldMap, excludedGrid = null) {
   const base = worldMap.layers.base;
   const occupiedGrid = new Uint8Array(width * height);
   const graveyardMask = excludedGrid || buildGraveyardMask(worldMap).graveyardGrid;
+  const subgrid = getNavigationSubgrid(worldMap);
+  const useSubgrid = Boolean(subgrid && (subgrid.hasVectorRoads || subgrid.hasPerAddressBuildings));
   const fields = [];
   const props = [];
+
+  function isTileClearOfSolidAndRoads(tx, ty) {
+    if (!useSubgrid) return true;
+    const div = subgrid.div;
+    const sx0 = tx * div;
+    const sy0 = ty * div;
+    for (let dy = 0; dy < div; dy++) {
+      for (let dx = 0; dx < div; dx++) {
+        if (subgrid.isSolidAtSub(sx0 + dx, sy0 + dy) || subgrid.isRoadAtSub(sx0 + dx, sy0 + dy)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
 
   function canPlace(tx, ty, w, h, allowTiles, margin = 3) {
     if (tx < 1 || ty < 1 || tx + w >= width - 1 || ty + h >= height - 1) return false;
@@ -54,6 +71,7 @@ export function buildParkFeatures(worldMap, excludedGrid = null) {
       for (let x = tx; x < tx + w; x++) {
         const t = base[off + x];
         if (!allowTiles.includes(t)) return false;
+        if (!isTileClearOfSolidAndRoads(x, y)) return false;
         if (t === TILE_PARK) parkCount++;
       }
     }

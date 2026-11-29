@@ -77,6 +77,7 @@ import {
   bake32BitHouseStack,
   bakeParkFieldCanvas,
   normalizeAddress,
+  resolveHouseStyle,
 } from "./tileset.js";
 import { buildParkFeatures, buildWoodlandTreeGrid, buildCurbAlignedFurniture } from "./parks.js";
 import { buildGraveyardFeatures, getGraveyardGhostPos } from "./graveyards.js";
@@ -415,6 +416,15 @@ async function boot() {
   const baseLayer = worldMap.layers.base;
   const collisionLayer = worldMap.layers.collision;
   const buildings = worldMap.buildings || [];
+  // Sync any house_colors.json kind overrides (e.g. 330 Homer St -> library) onto building.visualKind
+  // BEFORE building the 4px navigation subgrid so collision and baked sprites ALWAYS match 1-to-1!
+  for (const b of buildings) {
+    if (!b) continue;
+    const style = resolveHouseStyle(b, normalizedColorMap, biomeConfig);
+    if (style.overrideKind && style.overrideKind !== b.kind) {
+      b.visualKind = style.overrideKind;
+    }
+  }
 
   const collider = createMapCollider(worldMap);
   const safety = createSafetySystem(worldMap);
@@ -597,10 +607,17 @@ async function boot() {
     bakedStackCache.delete(building.id);
   }
 
-  const spawnTile = worldMap.origin?.spawnTile || {
+  const rawSpawnTile = worldMap.origin?.spawnTile || {
     x: Math.floor(mapW / 2),
     y: Math.floor(mapH / 2),
   };
+  const spawnTile = collider.isBoxBlocked(
+    rawSpawnTile.x * tileSize + tileSize / 2,
+    rawSpawnTile.y * tileSize + tileSize / 2,
+    DEFAULT_HITBOX
+  )
+    ? snapToWalkableTile(worldMap, rawSpawnTile.x, rawSpawnTile.y, 12)
+    : rawSpawnTile;
 
   // Reveal initial Home Base area on the Folded Paper Map
   questSystem.revealFogAtTile(spawnTile.x, spawnTile.y, 2);
@@ -3069,9 +3086,15 @@ async function boot() {
         return t === "sidewalk" || t === "dirt" || t === "park" || t === "sand" || t === "grass";
       };
 
-      const combinedBlocker = (nx, ny, hb) =>
-        roadBlocker.isBoxBlocked(nx, ny, hb) ||
-        isBlockedByStreetLife(streetLife, nx, ny, hb, playerState.x, playerState.y);
+      let blockedByProtestor = false;
+      const combinedBlocker = (nx, ny, hb, isProbe = false) => {
+        if (roadBlocker.isBoxBlocked(nx, ny, hb, isProbe)) return true;
+        if (isBlockedByStreetLife(streetLife, nx, ny, hb, playerState.x, playerState.y)) {
+          if (!isProbe) blockedByProtestor = true;
+          return true;
+        }
+        return false;
+      };
 
       const moved = moveWithCollision(
         playerState,
@@ -3124,11 +3147,24 @@ async function boot() {
           );
           playerState.curbStopToastCooldown = 1.6;
         }
+      } else if (blockedByProtestor && !moved.slidCorner) {
+        if (playerState.curbStopToastCooldown <= 0) {
+          playCurbStopBoop();
+          ui.showSafetyToast(
+            "🪧 Friendly marchers on the sidewalk! Share a snack (N) or talk (Space) so they step aside!",
+            2400
+          );
+          playerState.curbStopToastCooldown = 1.6;
+        }
+      } else if (roadBlocker.wasBlockedByBoundary() && !moved.slidCorner) {
+        if (playerState.curbStopToastCooldown <= 0) {
+          playCurbStopBoop();
+          ui.showSafetyToast("🗺️ You've reached the edge of this neighborhood map!", 2000);
+          playerState.curbStopToastCooldown = 1.6;
+        }
       }
 
-      const nowTx = Math.floor(playerState.x / tileSize);
-      const nowTy = Math.floor(playerState.y / tileSize);
-      const nowWading = safety.getTileType(nowTx, nowTy) === "water";
+      const nowWading = safety.getTileTypeAtPx(playerState.x, playerState.y) === "water";
       if (nowWading && !playerState.isWading) {
         playWaterSplash(true);
         spawnWaterSplashBurst(playerState.x, playerState.y + 1, 9, 44);
@@ -3841,7 +3877,7 @@ async function boot() {
 
     const heroTx = Math.floor(playerState.x / tileSize);
     const heroTy = Math.floor(playerState.y / tileSize);
-    const isWading = playerState.isWading || safety.getTileType(heroTx, heroTy) === "water";
+    const isWading = playerState.isWading || safety.getTileTypeAtPx(playerState.x, playerState.y) === "water";
     const rawOutfit = isWading ? "wetsuit" : questSystem.state.heroOutfit;
     const outfit = atlas[`hero_${rawOutfit}_down_0`] ? rawOutfit : "polo";
     let sprName;
@@ -4409,7 +4445,11 @@ async function boot() {
         if (tileId === 6) {
           const isShore = n !== 6 || s !== 6 || w !== 6 || e !== 6;
           blitAtlasToCtx(ctx, isShore ? "water_shallow_0" : "water_deep_0", lx, ly);
-          animatedTiles.push({ tx, ty, tileId });
+          // Skip animated water overlay wherever a vector-road bridge deck spans water,
+          // so water waves never paint ON TOP of the dry bridge!
+          if (!tileHasVectorRoad(tx, ty)) {
+            animatedTiles.push({ tx, ty, tileId });
+          }
           continue;
         }
 
@@ -4699,10 +4739,10 @@ async function boot() {
       if (maxX < startX - 1 || minX > endX + 1 || maxY < startY - 1 || minY > endY + 1) continue;
       if (isHardDraw) {
         const stack = getBakedHouseStack(b);
-        const baseX = minX * tileSize;
-        const baseY = minY * tileSize;
-        const bwPx = (maxX - minX + 1) * tileSize;
-        const bhPx = (maxY - minY + 1) * tileSize;
+        const baseX = stack.baseX ?? minX * tileSize;
+        const baseY = stack.baseY ?? minY * tileSize;
+        const bwPx = stack.rectW ?? (maxX - minX + 1) * tileSize;
+        const bhPx = stack.rectH ?? (maxY - minY + 1) * tileSize;
         const cxPx = baseX + bwPx / 2;
         const cyPx = baseY + bhPx / 2;
         const frontDepth = depthOf(

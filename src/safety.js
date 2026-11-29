@@ -295,24 +295,40 @@ export function createSafetySystem(worldMap) {
     hitbox = DEFAULT_HITBOX
   ) {
     const alreadyOnRoad = isBoxOnRoad(curX, curY, hitbox);
+    const maxPxX = width * tileSize;
+    const maxPxY = height * tileSize;
     let blockedByRoad = false;
     let blockedByMedian = false;
     let blockedByWater = false;
+    let blockedByBoundary = false;
 
-    function isBoxBlocked(nextX, nextY, box = hitbox) {
+    function isBoxBlocked(nextX, nextY, box = hitbox, isProbe = false) {
       if (baseIsBoxBlocked(nextX, nextY, box)) {
-        if (isBoxTouchingTileType(nextX, nextY, "highway_median", box)) {
-          blockedByMedian = true;
-        } else if (
-          isBoxTouchingTileType(nextX, nextY, "water", box) &&
-          !isBoxTouchingTileType(nextX, nextY, "building_wall", box)
-        ) {
-          blockedByWater = true;
+        if (!isProbe) {
+          const halfW = (box?.width || DEFAULT_HITBOX.width) / 2;
+          const halfH = (box?.height || DEFAULT_HITBOX.height) / 2;
+          if (
+            nextX - halfW < 0 ||
+            nextX + halfW > maxPxX ||
+            nextY - halfH < 0 ||
+            nextY + halfH > maxPxY
+          ) {
+            blockedByBoundary = true;
+          } else if (isBoxTouchingTileType(nextX, nextY, "highway_median", box)) {
+            blockedByMedian = true;
+          } else if (
+            isBoxTouchingTileType(nextX, nextY, "water", box) &&
+            !isBoxTouchingTileType(nextX, nextY, "building_wall", box)
+          ) {
+            blockedByWater = true;
+          }
         }
         return true;
       }
       if (!safeCrossingActive && !alreadyOnRoad && isBoxOnRoad(nextX, nextY, box)) {
-        blockedByRoad = true;
+        if (!isProbe) {
+          blockedByRoad = true;
+        }
         return true;
       }
       return false;
@@ -323,6 +339,7 @@ export function createSafetySystem(worldMap) {
       wasBlockedByRoad: () => blockedByRoad,
       wasBlockedByMedian: () => blockedByMedian,
       wasBlockedByWater: () => blockedByWater,
+      wasBlockedByBoundary: () => blockedByBoundary,
       wasAlreadyOnRoad: () => alreadyOnRoad,
     };
   }

@@ -58,7 +58,7 @@ export function createMapCollider(worldMap) {
   const waterEntry = Object.entries(legend).find(([, name]) => name === "water");
   const waterTileId = waterEntry ? Number(waterEntry[0]) : 6;
   const subgrid = getNavigationSubgrid(worldMap);
-  const useSubgrid = Boolean(subgrid && subgrid.hasVectorRoads);
+  const useSubgrid = Boolean(subgrid && (subgrid.hasVectorRoads || subgrid.hasPerAddressBuildings));
   const subCellSize = subgrid ? subgrid.subCellSize : tileSize / 4;
 
   function isSolidTile(tx, ty, options = {}) {
@@ -123,13 +123,13 @@ export function createMapCollider(worldMap) {
 function findCornerSlideOffset(cx, cy, stepX, stepY, isBoxBlocked, hitbox, maxSlidePx) {
   for (let offset = 1; offset <= maxSlidePx; offset++) {
     if (stepX !== 0) {
-      const canSlideUp = !isBoxBlocked(cx + stepX, cy - offset, hitbox) && !isBoxBlocked(cx, cy - offset, hitbox);
-      const canSlideDown = !isBoxBlocked(cx + stepX, cy + offset, hitbox) && !isBoxBlocked(cx, cy + offset, hitbox);
+      const canSlideUp = !isBoxBlocked(cx + stepX, cy - offset, hitbox, true) && !isBoxBlocked(cx, cy - offset, hitbox, true);
+      const canSlideDown = !isBoxBlocked(cx + stepX, cy + offset, hitbox, true) && !isBoxBlocked(cx, cy + offset, hitbox, true);
       if (canSlideUp && !canSlideDown) return { dx: 0, dy: -1 };
       if (canSlideDown && !canSlideUp) return { dx: 0, dy: 1 };
     } else if (stepY !== 0) {
-      const canSlideLeft = !isBoxBlocked(cx - offset, cy + stepY, hitbox) && !isBoxBlocked(cx - offset, cy, hitbox);
-      const canSlideRight = !isBoxBlocked(cx + offset, cy + stepY, hitbox) && !isBoxBlocked(cx + offset, cy, hitbox);
+      const canSlideLeft = !isBoxBlocked(cx - offset, cy + stepY, hitbox, true) && !isBoxBlocked(cx - offset, cy, hitbox, true);
+      const canSlideRight = !isBoxBlocked(cx + offset, cy + stepY, hitbox, true) && !isBoxBlocked(cx + offset, cy, hitbox, true);
       if (canSlideLeft && !canSlideRight) return { dx: -1, dy: 0 };
       if (canSlideRight && !canSlideLeft) return { dx: 1, dy: 0 };
     }
@@ -161,23 +161,23 @@ function findPathBendGlideDir(
     for (const shift of [4, 7, 10]) {
       if (axis === "x") {
         const upClear =
-          !isBoxBlocked(x, y - shift, hitbox) &&
-          !isBoxBlocked(x + stepDir * aheadDist, y - shift, hitbox) &&
+          !isBoxBlocked(x, y - shift, hitbox, true) &&
+          !isBoxBlocked(x + stepDir * aheadDist, y - shift, hitbox, true) &&
           isPreferredPathPx(x + stepDir * aheadDist, y - shift);
         const downClear =
-          !isBoxBlocked(x, y + shift, hitbox) &&
-          !isBoxBlocked(x + stepDir * aheadDist, y + shift, hitbox) &&
+          !isBoxBlocked(x, y + shift, hitbox, true) &&
+          !isBoxBlocked(x + stepDir * aheadDist, y + shift, hitbox, true) &&
           isPreferredPathPx(x + stepDir * aheadDist, y + shift);
         if (upClear && !downClear) return { dx: 0, dy: -1 };
         if (downClear && !upClear) return { dx: 0, dy: 1 };
       } else {
         const leftClear =
-          !isBoxBlocked(x - shift, y, hitbox) &&
-          !isBoxBlocked(x - shift, y + stepDir * aheadDist, hitbox) &&
+          !isBoxBlocked(x - shift, y, hitbox, true) &&
+          !isBoxBlocked(x - shift, y + stepDir * aheadDist, hitbox, true) &&
           isPreferredPathPx(x - shift, y + stepDir * aheadDist);
         const rightClear =
-          !isBoxBlocked(x + shift, y, hitbox) &&
-          !isBoxBlocked(x + shift, y + stepDir * aheadDist, hitbox) &&
+          !isBoxBlocked(x + shift, y, hitbox, true) &&
+          !isBoxBlocked(x + shift, y + stepDir * aheadDist, hitbox, true) &&
           isPreferredPathPx(x + shift, y + stepDir * aheadDist);
         if (leftClear && !rightClear) return { dx: -1, dy: 0 };
         if (rightClear && !leftClear) return { dx: 1, dy: 0 };
@@ -197,20 +197,20 @@ function findPathBendGlideDir(
     const upTarget = isPreferredPathTile(aheadX, ty - 1);
     const downTarget = isPreferredPathTile(aheadX, ty + 1);
     // Only glide when EXACTLY ONE diagonal continues the path (never at perpendicular straight curbs!)
-    if (upTarget && !downTarget && !isBoxBlocked(x, y - probePx, hitbox)) {
+    if (upTarget && !downTarget && !isBoxBlocked(x, y - probePx, hitbox, true)) {
       return { dx: 0, dy: -1 };
     }
-    if (downTarget && !upTarget && !isBoxBlocked(x, y + probePx, hitbox)) {
+    if (downTarget && !upTarget && !isBoxBlocked(x, y + probePx, hitbox, true)) {
       return { dx: 0, dy: 1 };
     }
   } else {
     const aheadY = ty + stepDir;
     const leftTarget = isPreferredPathTile(tx - 1, aheadY);
     const rightTarget = isPreferredPathTile(tx + 1, aheadY);
-    if (leftTarget && !rightTarget && !isBoxBlocked(x - probePx, y, hitbox)) {
+    if (leftTarget && !rightTarget && !isBoxBlocked(x - probePx, y, hitbox, true)) {
       return { dx: -1, dy: 0 };
     }
-    if (rightTarget && !leftTarget && !isBoxBlocked(x + probePx, y, hitbox)) {
+    if (rightTarget && !leftTarget && !isBoxBlocked(x + probePx, y, hitbox, true)) {
       return { dx: 1, dy: 0 };
     }
   }
@@ -255,17 +255,17 @@ export function moveWithCollision(state, rawInput, dt, isBoxBlocked, options = {
   // Resolve X axis
   if (moveX !== 0) {
     const nextX = x + moveX;
-    if (!isBoxBlocked(nextX, y, hitbox)) {
+    if (!isBoxBlocked(nextX, y, hitbox, false)) {
       x = nextX;
     } else {
       // Try 4px corner slide along Y
       const nudge = findCornerSlideOffset(x, y, Math.sign(moveX) * Math.max(1, Math.abs(moveX)), 0, isBoxBlocked, hitbox, maxSlidePx);
       if (nudge) {
         const slideY = y + nudge.dy * Math.min(slideSpeed, maxSlidePx);
-        if (!isBoxBlocked(x, slideY, hitbox)) {
+        if (!isBoxBlocked(x, slideY, hitbox, true)) {
           y = slideY;
           slidCorner = true;
-          if (!isBoxBlocked(nextX, y, hitbox)) {
+          if (!isBoxBlocked(nextX, y, hitbox, true)) {
             x = nextX;
           }
         }
@@ -284,10 +284,10 @@ export function moveWithCollision(state, rawInput, dt, isBoxBlocked, options = {
         );
         if (bend) {
           const glideY = y + bend.dy * slideSpeed;
-          if (!isBoxBlocked(x, glideY, hitbox)) {
+          if (!isBoxBlocked(x, glideY, hitbox, true)) {
             y = glideY;
             glidedBend = true;
-            if (!isBoxBlocked(nextX, y, hitbox)) {
+            if (!isBoxBlocked(nextX, y, hitbox, true)) {
               x = nextX;
             }
           }
@@ -299,17 +299,17 @@ export function moveWithCollision(state, rawInput, dt, isBoxBlocked, options = {
   // Resolve Y axis
   if (moveY !== 0) {
     const nextY = y + moveY;
-    if (!isBoxBlocked(x, nextY, hitbox)) {
+    if (!isBoxBlocked(x, nextY, hitbox, false)) {
       y = nextY;
     } else {
       // Try 4px corner slide along X
       const nudge = findCornerSlideOffset(x, y, 0, Math.sign(moveY) * Math.max(1, Math.abs(moveY)), isBoxBlocked, hitbox, maxSlidePx);
       if (nudge) {
         const slideX = x + nudge.dx * Math.min(slideSpeed, maxSlidePx);
-        if (!isBoxBlocked(slideX, y, hitbox)) {
+        if (!isBoxBlocked(slideX, y, hitbox, true)) {
           x = slideX;
           slidCorner = true;
-          if (!isBoxBlocked(x, nextY, hitbox)) {
+          if (!isBoxBlocked(x, nextY, hitbox, true)) {
             y = nextY;
           }
         }
@@ -327,10 +327,10 @@ export function moveWithCollision(state, rawInput, dt, isBoxBlocked, options = {
         );
         if (bend) {
           const glideX = x + bend.dx * slideSpeed;
-          if (!isBoxBlocked(glideX, y, hitbox)) {
+          if (!isBoxBlocked(glideX, y, hitbox, true)) {
             x = glideX;
             glidedBend = true;
-            if (!isBoxBlocked(x, nextY, hitbox)) {
+            if (!isBoxBlocked(x, nextY, hitbox, true)) {
               y = nextY;
             }
           }

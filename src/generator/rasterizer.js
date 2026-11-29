@@ -4,7 +4,11 @@
  * and the in-browser "Build My Neighborhood" Studio.
  */
 
-import { extractVectorRoadsFromOsm, buildOfflineVectorRoads } from "../vector_roads.js";
+import {
+  extractVectorRoadsFromOsm,
+  buildOfflineVectorRoads,
+  clipMediansAtCrossStreets,
+} from "../vector_roads.js";
 import {
   isNewtonCentreMap,
   extractOriginAddress,
@@ -297,9 +301,18 @@ function isTrailName(name = "") {
   );
 }
 
+function isUndergroundTunnel(tags = {}) {
+  const tun = String(tags.tunnel || "").toLowerCase();
+  if (tun === "yes" || tun === "culvert" || tun === "avalanche_protector") return true;
+  const layer = Number(tags.layer);
+  if (Number.isFinite(layer) && layer < 0 && tun && tun !== "building_passage") return true;
+  return false;
+}
+
 function classifyRoad(tags = {}, { isNewton = true } = {}) {
   const hw = tags.highway;
   if (!hw) return null;
+  if (isUndergroundTunnel(tags)) return null;
 
   if (hw === "crossing" || tags.footway === "crossing" || tags.crossing) {
     return { tile: TILE_IDS.CROSSWALK, zoneType: "crosswalk", radius: 0 };
@@ -676,6 +689,13 @@ export function classifyHouseArch({ id = "", address = "", bounds = null, isHome
 }
 
 function isWaterFeature(tags = {}) {
+  // Never rasterize underground culverts, buried pipes, or subterranean tunnels as solid surface water!
+  const tun = String(tags.tunnel || "").toLowerCase();
+  const cov = String(tags.covered || "").toLowerCase();
+  const layer = Number(tags.layer);
+  if (tun === "culvert" || tun === "yes" || cov === "yes" || (Number.isFinite(layer) && layer < 0)) {
+    return false;
+  }
   return (
     tags.natural === "water" ||
     tags.waterway === "riverbank" ||
@@ -4021,6 +4041,56 @@ export function tightenBuildingBoundsToWalls(buildings, base, width, height) {
   return kept;
 }
 
+export function repairWaterPinchedPaths(base, width, height) {
+  let repaired = 0;
+  const isPathTile = (t) => t === TILE_IDS.SIDEWALK || t === TILE_IDS.DIRT;
+  for (let ty = 1; ty < height - 1; ty++) {
+    const rowOff = ty * width;
+    for (let tx = 1; tx < width - 1; tx++) {
+      const idx = rowOff + tx;
+      if (base[idx] !== TILE_IDS.WATER) continue;
+      const w = base[idx - 1];
+      const e = base[idx + 1];
+      const n = base[idx - width];
+      const s = base[idx + width];
+      if (isPathTile(w) && isPathTile(e)) {
+        base[idx] = w === TILE_IDS.DIRT && e === TILE_IDS.DIRT ? TILE_IDS.DIRT : TILE_IDS.SIDEWALK;
+        repaired++;
+      } else if (isPathTile(n) && isPathTile(s)) {
+        base[idx] = n === TILE_IDS.DIRT && s === TILE_IDS.DIRT ? TILE_IDS.DIRT : TILE_IDS.SIDEWALK;
+        repaired++;
+      }
+    }
+  }
+  return repaired;
+}
+
+export function clearOrphanBuildingWalls(base, buildings, width, height) {
+  if (!Array.isArray(buildings) || buildings.length === 0) return 0;
+  const covered = new Uint8Array(width * height);
+  for (const b of buildings) {
+    if (!b || !b.bounds) continue;
+    const minX = Math.max(0, Math.floor(b.bounds.minX));
+    const maxX = Math.min(width - 1, Math.floor(b.bounds.maxX));
+    const minY = Math.max(0, Math.floor(b.bounds.minY));
+    const maxY = Math.min(height - 1, Math.floor(b.bounds.maxY));
+    for (let y = minY; y <= maxY; y++) {
+      const rowOff = y * width;
+      for (let x = minX; x <= maxX; x++) {
+        covered[rowOff + x] = 1;
+      }
+    }
+  }
+  let cleared = 0;
+  for (let i = 0; i < base.length; i++) {
+    if (base[i] === TILE_IDS.BUILDING_WALL && covered[i] === 0) {
+      base[i] = TILE_IDS.GRASS;
+      cleared++;
+    }
+  }
+  return cleared;
+}
+
 /**
  * Place solid concrete median barriers (HIGHWAY_MEDIAN = 13) in clean, straight, unbroken lines
  * down the centerline of multi-lane divided highways (e.g., Route 9 / Boylston St, Hammond Pond Pkwy)
@@ -4619,20 +4689,27 @@ export function rasterizeOsmData(elements, config = DEFAULT_CONFIG) {
     cur === TILE_IDS.DIRT ||
     cur === TILE_IDS.SAND;
 
+  const isBridgeWay = (way) => {
+    const b = String(way?.tags?.bridge || "").toLowerCase();
+    return Boolean(b && b !== "no");
+  };
+
   // Priority 3: Dirt Trails, Sidewalks, Streets, Main Avenues & Highways (with small-bend simplification!)
   for (const { way, roadInfo } of roadWays) {
     if (roadInfo.tile !== TILE_IDS.PARKING_LOT) continue;
     const pts = simplifyRoadPolyline(getWayPoints(way), { epsilon: 1.8 });
+    const allowOver = isBridgeWay(way) ? null : (cur) => cur !== TILE_IDS.WATER;
     for (let i = 0; i < pts.length - 1; i++) {
-      drawLine(base, width, height, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, TILE_IDS.PARKING_LOT, 0, (cur) => cur !== TILE_IDS.WATER);
+      drawLine(base, width, height, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, TILE_IDS.PARKING_LOT, 0, allowOver);
     }
   }
 
   for (const { way, roadInfo } of roadWays) {
     if (roadInfo.tile !== TILE_IDS.DIRT) continue;
     const pts = simplifyRoadPolyline(getWayPoints(way), { epsilon: 2.0 });
+    const allowOver = isBridgeWay(way) ? null : (cur) => cur !== TILE_IDS.WATER;
     for (let i = 0; i < pts.length - 1; i++) {
-      drawSimplifiedSegment(base, width, height, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, TILE_IDS.DIRT, 0, (cur) => cur !== TILE_IDS.WATER);
+      drawSimplifiedSegment(base, width, height, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, TILE_IDS.DIRT, 0, allowOver);
     }
     const roadLabel = formatBilingualName(way.tags, { labelMode });
     if (roadLabel) {
@@ -4932,6 +5009,18 @@ export function rasterizeOsmData(elements, config = DEFAULT_CONFIG) {
   }
 
   // Historic Fortified City Walls (e.g., Old City of Jerusalem Ottoman ramparts via barrier=city_wall / historic=citywalls!)
+  // Segment painted wall tiles into crisp 1-tile-thick straight rampart pieces that never block roads/gates
+  // and never get dropped by tightenBuildingBoundsToWalls (zero invisible walls!).
+  const isRoadOrGateTile = (t) =>
+    t === TILE_IDS.SIDEWALK ||
+    t === TILE_IDS.RESIDENTIAL_ROAD ||
+    t === TILE_IDS.MAIN_ROAD ||
+    t === TILE_IDS.CROSSWALK ||
+    t === TILE_IDS.HIGHWAY ||
+    t === TILE_IDS.HIGHWAY_MEDIAN ||
+    t === TILE_IDS.DIRT ||
+    t === TILE_IDS.WATER;
+
   for (const way of ways) {
     const tags = way.tags || {};
     if (tags.barrier !== "city_wall" && tags.historic !== "citywalls") continue;
@@ -4940,25 +5029,77 @@ export function rasterizeOsmData(elements, config = DEFAULT_CONFIG) {
       .filter(Boolean)
       .map((n) => projectNode(n));
     if (pts.length < 2) continue;
-    let minX = width;
-    let minY = height;
-    let maxX = -1;
-    let maxY = -1;
+
+    const paintedWallTiles = [];
+    const seenWallKeys = new Set();
+    const paintWallTile = (tx, ty) => {
+      if (!inBounds(tx, ty, width, height)) return;
+      const idx = ty * width + tx;
+      if (isRoadOrGateTile(base[idx])) return; // Keep city gates, roads & walkways open!
+      base[idx] = TILE_IDS.BUILDING_WALL;
+      const key = `${tx},${ty}`;
+      if (!seenWallKeys.has(key)) {
+        seenWallKeys.add(key);
+        paintedWallTiles.push({ x: tx, y: ty });
+      }
+    };
+
     for (let i = 0; i < pts.length - 1; i++) {
-      drawLine(base, width, height, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, TILE_IDS.BUILDING_WALL, 0);
-      minX = Math.min(minX, pts[i].x, pts[i + 1].x);
-      maxX = Math.max(maxX, pts[i].x, pts[i + 1].x);
-      minY = Math.min(minY, pts[i].y, pts[i + 1].y);
-      maxY = Math.max(maxY, pts[i].y, pts[i + 1].y);
+      let x0 = pts[i].x;
+      let y0 = pts[i].y;
+      const x1 = pts[i + 1].x;
+      const y1 = pts[i + 1].y;
+      const dx = Math.abs(x1 - x0);
+      const dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1;
+      const sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      while (true) {
+        paintWallTile(x0, y0);
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+      }
     }
-    minX = Math.max(0, minX);
-    minY = Math.max(0, minY);
-    maxX = Math.min(width - 1, maxX);
-    maxY = Math.min(height - 1, maxY);
-    if (maxX >= minX && maxY >= minY) {
-      const wallName = formatBilingualName(tags, { labelMode }) || "Old City Wall";
+
+    if (paintedWallTiles.length === 0) continue;
+    const wallName = formatBilingualName(tags, { labelMode }) || "Old City Wall";
+    // Group painted tiles into compact 1-tile-thick axis-aligned runs (max 8 tiles) so every single
+    // solid wall tile renders as a visible crenellated stone rampart!
+    const tileMap = new Map(paintedWallTiles.map((p) => [`${p.x},${p.y}`, p]));
+    const used = new Set();
+    let segIdx = 0;
+    for (const start of paintedWallTiles) {
+      const sk = `${start.x},${start.y}`;
+      if (used.has(sk)) continue;
+      // Try horizontal run vs vertical run and pick whichever groups more wall tiles
+      const hRun = [start];
+      let hx = start.x + 1;
+      while (hRun.length < 8 && tileMap.has(`${hx},${start.y}`) && !used.has(`${hx},${start.y}`)) {
+        hRun.push(tileMap.get(`${hx},${start.y}`));
+        hx++;
+      }
+      const vRun = [start];
+      let vy = start.y + 1;
+      while (vRun.length < 8 && tileMap.has(`${start.x},${vy}`) && !used.has(`${start.x},${vy}`)) {
+        vRun.push(tileMap.get(`${start.x},${vy}`));
+        vy++;
+      }
+      const chosen = hRun.length >= vRun.length ? hRun : vRun;
+      let sMinX = width;
+      let sMaxX = -1;
+      let sMinY = height;
+      let sMaxY = -1;
+      for (const p of chosen) {
+        used.add(`${p.x},${p.y}`);
+        if (p.x < sMinX) sMinX = p.x;
+        if (p.x > sMaxX) sMaxX = p.x;
+        if (p.y < sMinY) sMinY = p.y;
+        if (p.y > sMaxY) sMaxY = p.y;
+      }
       buildings.push({
-        id: way.id ? `osm_wall_${way.id}` : `wall_${minX}_${minY}`,
+        id: way.id ? `osm_wall_${way.id}_${segIdx++}` : `wall_${sMinX}_${sMinY}_${segIdx++}`,
         houseNumber: "",
         street: "",
         address: wallName,
@@ -4967,7 +5108,7 @@ export function rasterizeOsmData(elements, config = DEFAULT_CONFIG) {
         isHomeBase: false,
         isOldCity: true,
         styleIndex: 1,
-        bounds: { minX, minY, maxX, maxY },
+        bounds: { minX: sMinX, minY: sMinY, maxX: sMaxX, maxY: sMaxY },
       });
     }
   }
@@ -5013,26 +5154,9 @@ export function rasterizeOsmData(elements, config = DEFAULT_CONFIG) {
   ]);
   const cleanBuildings = tightenBuildingBoundsToWalls(enlargedBuildings, base, width, height);
 
-  // Clear any unowned orphan BUILDING_WALL tiles inside Newton Centre proper after road-priority trimming
-  if (isNewtonPreset && width === 512 && height === 512) {
-    const covered = new Uint8Array(width * height);
-    for (const b of cleanBuildings) {
-      if (!b.bounds) continue;
-      for (let y = b.bounds.minY; y <= b.bounds.maxY; y++) {
-        for (let x = b.bounds.minX; x <= b.bounds.maxX; x++) {
-          if (inBounds(x, y, width, height)) covered[y * width + x] = 1;
-        }
-      }
-    }
-    for (let y = 199; y <= 288; y++) {
-      for (let x = 212; x <= 316; x++) {
-        const idx = y * width + x;
-        if (base[idx] === TILE_IDS.BUILDING_WALL && covered[idx] === 0) {
-          base[idx] = TILE_IDS.GRASS;
-        }
-      }
-    }
-  }
+  // Clear ALL unowned orphan BUILDING_WALL tiles across the entire map (every city worldwide!)
+  // so dropped or trimmed building fragments NEVER become invisible walls on empty grass!
+  clearOrphanBuildingWalls(base, cleanBuildings, width, height);
 
   // Enforce crisp curb-to-curb pedestrian crosswalks (zero floating mid-road crosswalks!)
   if (isNewtonPreset) {
@@ -5120,6 +5244,7 @@ export function rasterizeOsmData(elements, config = DEFAULT_CONFIG) {
     origin,
     scaleMetersPerTile,
     labelMode,
+    drivingSide: config?.meta?.drivingSide || "right",
   });
 
   const extractedGraveyards = !isNewtonPreset
@@ -6020,40 +6145,30 @@ export function enrichWorldMap(worldMap, { extraProtectedTiles = [] } = {}) {
   );
   const tightenedBuildings = tightenBuildingBoundsToWalls(enlargedBuildings, base, width, height);
 
-  // Clear any leftover unowned orphan BUILDING_WALL tiles inside BC Newton Campus & Newton Centre proper (Newton preset only)
-  if (isNewtonPreset && width === 512 && height === 512) {
-    const bcCovered = new Uint8Array(width * height);
-    for (const b of tightenedBuildings) {
-      if (!b.bounds) continue;
-      for (let y = b.bounds.minY; y <= b.bounds.maxY; y++) {
-        for (let x = b.bounds.minX; x <= b.bounds.maxX; x++) {
-          if (inBounds(x, y, width, height)) bcCovered[y * width + x] = 1;
-        }
-      }
-    }
-    for (let y = 0; y <= 31; y++) {
-      for (let x = 235; x <= 292; x++) {
-        const idx = y * width + x;
-        if (base[idx] === TILE_IDS.BUILDING_WALL && bcCovered[idx] === 0) {
-          base[idx] = TILE_IDS.GRASS;
-        }
-      }
-    }
-    for (let y = 199; y <= 288; y++) {
-      for (let x = 212; x <= 316; x++) {
-        const idx = y * width + x;
-        if (base[idx] === TILE_IDS.BUILDING_WALL && bcCovered[idx] === 0) {
-          base[idx] = TILE_IDS.GRASS;
-        }
-      }
-    }
-  }
+  // Clear ALL leftover unowned orphan BUILDING_WALL tiles across the entire map (zero invisible walls!)
+  clearOrphanBuildingWalls(base, tightenedBuildings, width, height);
+
+  // Repair 1-tile water pinches severing continuous sidewalks or park trails/footbridges
+  repairWaterPinchedPaths(base, width, height);
 
   // Sanitize mixed road hierarchy & enforce crisp curb-to-curb pedestrian crosswalks!
   sanitizeRoadHierarchy(base, width, height);
   validateAndCleanCrosswalks(base, width, height);
 
   applyHighwayMedianBarriers(base, width, height);
+
+  // Ensure vectorRoads highway medians open cleanly across every cross-street & crosswalk
+  let nextVectorRoads = worldMap.vectorRoads;
+  if (nextVectorRoads && Array.isArray(nextVectorRoads.medians) && nextVectorRoads.medians.length > 0) {
+    nextVectorRoads = {
+      ...nextVectorRoads,
+      medians: clipMediansAtCrossStreets(
+        nextVectorRoads.medians,
+        nextVectorRoads.roads || [],
+        nextVectorRoads.crosswalks || []
+      ),
+    };
+  }
 
   // 7. Recompute collision cleanly and keep spawnTile walkable
   const collision = base.map((tileId) =>
@@ -6074,6 +6189,7 @@ export function enrichWorldMap(worldMap, { extraProtectedTiles = [] } = {}) {
 
   return {
     ...worldMap,
+    ...(nextVectorRoads ? { vectorRoads: nextVectorRoads } : {}),
     legend: { ...LEGEND },
     layers: {
       base,
