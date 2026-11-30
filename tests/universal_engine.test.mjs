@@ -20,7 +20,14 @@ import { getGraveyardZones, buildGraveyardFeatures } from "../src/graveyards.js"
 import { buildParkFeatures } from "../src/parks.js";
 import { createQuestSystem, getItemMeta } from "../src/quests.js";
 import { createHomeInteriorSystem } from "../src/house_interior.js";
-import { buildStreetLife, interactWithStreetLife } from "../src/streetlife.js";
+import {
+  buildStreetLife,
+  interactWithStreetLife,
+  checkStreetLifeContact,
+  tossSnackAtAnimal,
+} from "../src/streetlife.js";
+import { detectLocalFlair } from "../src/local_flair.js";
+import { HOUSE_COLOR_PRESETS } from "../src/tileset.js";
 
 function createMemoryStorage() {
   const store = new Map();
@@ -304,4 +311,77 @@ test("quest system, home interior, and streetlife adapt cleanly to custom neighb
   });
   assert.equal(graves.length, 1);
   assert.equal(graves[0].name, "Oakwood Cemetery");
+});
+
+test("non-Newton cities never leak 'Newton squirrel', Newton shop names, or Newton backpack item text, and DC gets its own flair", () => {
+  // 1. Squirrel hit toast outside Newton must NOT mention "Newton"
+  const dcStreetLife = {
+    isNewton: false,
+    turkeys: [],
+    critters: [{ kind: "squirrel", x: 100, y: 100, fleeTimer: 0, munchTimer: 0, fedTimer: 0 }],
+    spookyChars: [],
+  };
+  const dcHit = checkStreetLifeContact(dcStreetLife, { x: 102, y: 100, facing: "right", hurtTimer: 0 });
+  assert.ok(dcHit && dcHit.kind === "squirrel");
+  assert.ok(!/newton/i.test(dcHit.toast), `Non-Newton squirrel hit leaked Newton: "${dcHit.toast}"`);
+
+  // Inside Newton, Newton squirrel still works
+  const newtonHit = checkStreetLifeContact(
+    { ...dcStreetLife, isNewton: true },
+    { x: 102, y: 100, facing: "right", hurtTimer: 0 }
+  );
+  assert.ok(newtonHit && /newton squirrel/i.test(newtonHit.toast));
+
+  // 2. Out-of-snacks animal feed toast outside Newton must NOT mention J.P. Licks or Rosenfeld's
+  const noSnackDc = tossSnackAtAnimal(
+    { kind: "squirrel", target: { x: 100, y: 100 } },
+    90,
+    100,
+    { hasSnack: false, hasAcorn: false, isNewton: false }
+  );
+  assert.equal(noSnackDc.needsSnack, true);
+  assert.ok(!/j\.p\. licks|rosenfeld/i.test(noSnackDc.toast), `Out-of-snacks toast leaked Newton shop: "${noSnackDc.toast}"`);
+
+  // 3. Shared backpack items outside Newton must NOT mention Newton / Weeks Field / J.P. Licks / Crystal Lake / Salzberg
+  const sharedIds = [
+    "folded_map",
+    "library_card",
+    "field_stamp",
+    "double_scoop_cone",
+    "golden_bookmark",
+    "fire_badge",
+    "mini_basketball",
+    "swim_pass",
+    "spooky_lantern",
+    "pretzel_bag",
+    "centre_token",
+    "friendship_bracelet",
+    "graveyard_sword",
+    "safety_whistle",
+  ];
+  for (const id of sharedIds) {
+    const meta = getItemMeta(id, { isNewton: false, townName: "Washington, DC" });
+    const text = `${meta.name} ${meta.desc}`;
+    assert.ok(
+      !/newton|boylston|j\.p\. licks|rosenfeld|weeks field|crystal lake|salzberg|morton circle|route 9|chestnut hill|east parish/i.test(text),
+      `Item "${id}" leaked Newton text outside Newton: "${text}"`
+    );
+  }
+  assert.ok(getItemMeta("folded_map", { isNewton: false, townName: "Washington, DC" }).desc.includes("Washington, DC"));
+  assert.ok(getItemMeta("folded_map", { isNewton: true }).desc.includes("Newton Centre"));
+
+  // 4. House color presets never show "Newton" in universal Paint UI
+  for (const [k, preset] of Object.entries(HOUSE_COLOR_PRESETS)) {
+    assert.ok(!/newton/i.test(preset.label || ""), `House color preset "${k}" leaked Newton: "${preset.label}"`);
+  }
+
+  // 5. Washington, DC gets washington_dc Local Flair (not Boston/New England!) and Seattle, WA stays neighborhood_classic
+  assert.equal(
+    detectLocalFlair({ lat: 38.9072, lon: -77.0369, countryCode: "us", townName: "Washington, DC", biomeId: "mid_atlantic_capital" }),
+    "washington_dc"
+  );
+  assert.equal(
+    detectLocalFlair({ lat: 47.6062, lon: -122.3321, countryCode: "us", townName: "Seattle, Washington", biomeId: "temperate_green" }),
+    "neighborhood_classic"
+  );
 });

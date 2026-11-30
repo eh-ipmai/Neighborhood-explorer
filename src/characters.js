@@ -2271,6 +2271,30 @@ export const PROTESTOR_BIOME_STYLES = {
       { skin: ["#f0c299", "#ffdbb8"], top: "#e8a82e", topHi: "#ffd066", topDark: "#ad7615", bottom: "#3a4559", bottomHi: "#556480", shoe: "#e84855", hair: "#734224", headType: "none", head: "#734224", headDark: "#4a2914", accent: "#2b6ec9", accentDark: "#1a4687", signBg: "#fff8eb", signStripe: "#d95b26" },
     ],
   },
+  mid_atlantic_capital: {
+    id: "mid_atlantic_capital",
+    topStyle: "trench",
+    bottomStyle: "pants",
+    shoeStyle: "sneakers",
+    neckStyle: "scarf",
+    variants: [
+      { skin: ["#d69a6c", "#edb488"], topStyle: "trench", top: "#244375", topHi: "#3c64a6", topDark: "#15284a", bottom: "#b8a582", bottomHi: "#d9c7a3", shoe: "#f2f5fa", hair: "#1f1918", headType: "cap", head: "#b82e3b", headDark: "#7a1822", accent: "#f7f5f0", accentDark: "#d4dce6", glasses: true, signBg: "#fff7fa", signStripe: "#244375" },
+      { skin: ["#f5caa0", "#ffe0bd"], topStyle: "trench", top: "#c49a62", topHi: "#e0ba82", topDark: "#876539", bottom: "#262d3d", bottomHi: "#3d4861", shoe: "#3b2316", hair: "#593520", headType: "none", head: "#593520", headDark: "#361e10", accent: "#f296be", accentDark: "#bf628a", sunglasses: true, signBg: "#fff5f9", signStripe: "#d95b8c" },
+      { skin: ["#8f5c3e", "#b57a57"], topStyle: "jacket", top: "#2f7868", topHi: "#4da692", topDark: "#1c4d42", bottom: "#2b3242", bottomHi: "#434d63", shoe: "#f7f5f0", hair: "#1a1514", headType: "sun_hat", head: "#f2e2c2", headDark: "#c7b189", accent: "#ffd4e6", accentDark: "#d694b2", signBg: "#f2f7ff", signStripe: "#b82e3b" },
+    ],
+  },
+  washington_dc: {
+    id: "washington_dc",
+    topStyle: "trench",
+    bottomStyle: "pants",
+    shoeStyle: "sneakers",
+    neckStyle: "scarf",
+    variants: [
+      { skin: ["#d69a6c", "#edb488"], topStyle: "trench", top: "#244375", topHi: "#3c64a6", topDark: "#15284a", bottom: "#b8a582", bottomHi: "#d9c7a3", shoe: "#f2f5fa", hair: "#1f1918", headType: "cap", head: "#b82e3b", headDark: "#7a1822", accent: "#f7f5f0", accentDark: "#d4dce6", glasses: true, signBg: "#fff7fa", signStripe: "#244375" },
+      { skin: ["#f5caa0", "#ffe0bd"], topStyle: "trench", top: "#c49a62", topHi: "#e0ba82", topDark: "#876539", bottom: "#262d3d", bottomHi: "#3d4861", shoe: "#3b2316", hair: "#593520", headType: "none", head: "#593520", headDark: "#361e10", accent: "#f296be", accentDark: "#bf628a", sunglasses: true, signBg: "#fff5f9", signStripe: "#d95b8c" },
+      { skin: ["#8f5c3e", "#b57a57"], topStyle: "jacket", top: "#2f7868", topHi: "#4da692", topDark: "#1c4d42", bottom: "#2b3242", bottomHi: "#434d63", shoe: "#f7f5f0", hair: "#1a1514", headType: "sun_hat", head: "#f2e2c2", headDark: "#c7b189", accent: "#ffd4e6", accentDark: "#d694b2", signBg: "#f2f7ff", signStripe: "#b82e3b" },
+    ],
+  },
   paris_france: {
     id: "paris_france",
     topStyle: "breton_stripes",
@@ -2393,6 +2417,7 @@ export function resolveProtestorOutfitStyle(biomeConfig = null, season = "fall",
       (!biomeConfig ||
         id === "new_england_autumn" ||
         id === "temperate_green" ||
+        id === "mid_atlantic_capital" ||
         id === "european_historic" ||
         id === "alpine" ||
         id === "east_asian_urban"))
@@ -2406,6 +2431,7 @@ export function resolveProtestorOutfitStyle(biomeConfig = null, season = "fall",
   if (id === "european_historic") return "european_historic";
   if (id === "alpine") return "alpine";
   if (id === "east_asian_urban") return "east_asian_urban";
+  if (id === "mid_atlantic_capital") return "mid_atlantic_capital";
   if (id === "temperate_green") return "temperate_green";
   return "new_england_autumn";
 }
@@ -3573,7 +3599,11 @@ export function bake32BitStreetLifeSprites(chants = [], opts = {}) {
                   ? "texas_southwest"
                   : biomeConfig?.id === "tropical_coastal"
                     ? "california_tropical"
-                    : "boston_new_england"
+                    : biomeConfig?.id === "mid_atlantic_capital"
+                      ? "washington_dc"
+                      : biomeConfig?.id === "temperate_green"
+                        ? "neighborhood_classic"
+                        : "boston_new_england"
   );
   const localVariants = resolvedLocalProfile.locals || LOCAL_FLAIR_PROFILES.neighborhood_classic.locals;
   for (let v = 0; v < 3; v++) {

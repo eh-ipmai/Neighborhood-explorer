@@ -1990,6 +1990,129 @@ export const LOCAL_FLAIR_PROFILES = {
     ],
   },
 
+  washington_dc: {
+    id: "washington_dc",
+    label: "🏛️ Washington, DC & Cherry Blossoms",
+    protestStyleId: "washington_dc",
+    greeting: "Hello neighbor",
+    signatureFood: "warm Georgetown cupcakes & classic half-smoke",
+    signatureDrink: "cold brew coffee & Potomac iced tea",
+    localNpcNames: ["Curator Evelyn", "Baker Devon", "Ranger Maya", "Historian Marcus"],
+    localBubbles: [
+      "CHERRY BLOSSOMS!",
+      "MUSEUM DAY!!",
+      "STAND RIGHT, WALK LEFT!",
+      "POTOMAC BREEZE!",
+      "GEORGETOWN CUPCAKE!",
+    ],
+    localQuips: [
+      "Welcome to the neighborhood! Remember our DC escalator motto: stand on the right, walk on the left!",
+      "Every museum on the Mall is free to explore — grab a warm Georgetown cupcake on your way over!",
+      "Look at those red-brick rowhouses and cherry blossom trees along the boulevard!",
+      "Heading down toward the Potomac for a breezy afternoon stroll — watch out for cheeky urban squirrels!",
+      "Between Dupont, Capitol Hill, and Rock Creek Park, there's history around every corner!",
+    ],
+    protestChants: [
+      "CHERRY BLOSSOMS!",
+      "FREE MUSEUMS NOW!",
+      "STAND RIGHT WALK LEFT!",
+      "MORE CUPCAKES!",
+      "SAVE THE PARKS!",
+      "READ MY SIGN!!",
+      "NO MORE HOMEWORK!",
+      "HONK FOR {CITY}!",
+    ],
+    protestQuips: [
+      "Hi neighbor! Marching peacefully down the avenue for FREE MUSEUMS & CUPCAKES works up an appetite — got a snack?",
+      "Hello from the capital! Share a snack with our crew and we'll happily step right aside!",
+      "Great to meet a fellow explorer! A quick snack break and we'll gladly clear the sidewalk!",
+    ],
+    bikerChants: [
+      "CAPITAL BIKESHARE!",
+      "ROCK CREEK TRAIL!",
+      "ON YOUR LEFT!",
+      "MOUNT VERNON PR!",
+      "SHARE THE AVENUE!",
+    ],
+    joggerChants: [
+      "NATIONAL MALL LOOP!",
+      "ON YOUR LEFT!!",
+      "TIDAL BASIN PACE!",
+      "ROCK CREEK SPRINT!",
+      "CHERRY BLOSSOM 10M!",
+    ],
+    locals: [
+      {
+        archetype: "dc_museum_explorer",
+        roleName: "Museum & Mall Explorer",
+        skin: ["#d69a6c", "#edb488"],
+        topStyle: "trench",
+        top: "#244375",
+        topHi: "#3c64a6",
+        topDark: "#15284a",
+        bottomStyle: "pants",
+        bottom: "#b8a582",
+        bottomHi: "#d9c7a3",
+        shoeStyle: "sneakers",
+        shoe: "#f2f5fa",
+        hair: "#1f1918",
+        headType: "cap",
+        head: "#b82e3b",
+        headDark: "#7a1822",
+        neckStyle: "collar",
+        accent: "#f7f5f0",
+        accentDark: "#d4dce6",
+        glasses: true,
+        heldProp: "iced_latte_tote",
+      },
+      {
+        archetype: "dc_georgetown_stroller",
+        roleName: "Georgetown Brick-Row Stroller",
+        skin: ["#f5caa0", "#ffe0bd"],
+        topStyle: "trench",
+        top: "#c49a62",
+        topHi: "#e0ba82",
+        topDark: "#876539",
+        bottomStyle: "pants",
+        bottom: "#262d3d",
+        bottomHi: "#3d4861",
+        shoeStyle: "boots",
+        shoe: "#3b2316",
+        hair: "#593520",
+        headType: "none",
+        head: "#593520",
+        headDark: "#361e10",
+        neckStyle: "scarf",
+        accent: "#f296be",
+        accentDark: "#bf628a",
+        sunglasses: true,
+        heldProp: "iced_coffee",
+      },
+      {
+        archetype: "dc_blossom_walker",
+        roleName: "Tidal Basin Blossom Walker",
+        skin: ["#8f5c3e", "#b57a57"],
+        topStyle: "jacket",
+        top: "#2f7868",
+        topHi: "#4da692",
+        topDark: "#1c4d42",
+        bottomStyle: "pants",
+        bottom: "#2b3242",
+        bottomHi: "#434d63",
+        shoeStyle: "sneakers",
+        shoe: "#f7f5f0",
+        hair: "#1a1514",
+        headType: "sun_hat",
+        head: "#f2e2c2",
+        headDark: "#c7b189",
+        neckStyle: "scarf",
+        accent: "#ffd4e6",
+        accentDark: "#d694b2",
+        heldProp: "cider_donut_cup",
+      },
+    ],
+  },
+
   neighborhood_classic: {
     id: "neighborhood_classic",
     label: "🌳 Classic Hometown Block",
@@ -2294,7 +2417,21 @@ export function detectLocalFlair({
     return "california_tropical";
   }
 
-  // 14. Boston / New England
+  // 14. Washington, DC & Mid-Atlantic Capital Corridor
+  const inDcMetroBox =
+    cc === "us" && hasCoord && lat >= 38.65 && lat <= 39.18 && lon >= -77.35 && lon <= -76.75;
+  if (
+    inDcMetroBox ||
+    biomeId === "mid_atlantic_capital" ||
+    /\b(washington,?\s*d\.?c\.?|district of columbia|georgetown|capitol hill|dupont circle|adams morgan|foggy bottom|kalorama|bethesda|silver spring|chevy chase|arlington,?\s*va|alexandria,?\s*va)\b/.test(
+      blob
+    ) ||
+    /,\s*dc\b/.test(blob)
+  ) {
+    return "washington_dc";
+  }
+
+  // 15. Boston / New England
   if (
     biomeId === "new_england_autumn" ||
     /\b(boston|newton|brookline|cambridge|somerville|massachusetts|vermont|maine|new hampshire|rhode island|connecticut|providence|portland.*me)\b/.test(
@@ -2305,12 +2442,12 @@ export function detectLocalFlair({
     return "boston_new_england";
   }
 
-  // 15. General European Historic fallback
+  // 16. General European Historic fallback
   if (biomeId === "european_historic") {
     return "european_classic";
   }
 
-  // 16. General East Asian Urban fallback
+  // 17. General East Asian Urban fallback
   if (biomeId === "east_asian_urban") {
     return "tokyo_japan";
   }

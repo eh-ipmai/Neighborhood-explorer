@@ -1155,6 +1155,7 @@ async function boot() {
       hasSnack: questSystem.hasSnack(),
       consumeSnack: () => questSystem.useSnack(),
       isEasyMode: Boolean(questSystem.state.gpsAssist),
+      isNewton: neighborhoodMeta.isNewton,
     });
     if (!res) return null;
     if (res.sound === "snack_thanks") {
@@ -1206,6 +1207,7 @@ async function boot() {
         questSystem.save();
       },
       isEasyMode: Boolean(questSystem.state.gpsAssist),
+      isNewton: neighborhoodMeta.isNewton,
     });
     if (res?.tossed) {
       playSnackTossSfx();

@@ -994,6 +994,83 @@ export const PALETTES = {
     treeTrunkDark: "#452b1b",
     treeTrunkLight: "#8f6242",
   },
+  mid_atlantic: {
+    outline: "#1f2428",
+    // Lush humid-subtropical Potomac emerald lawns & National Mall greens!
+    grassBase: "#549e48",
+    grassLight: "#72bd5a",
+    grassMid: "#43853b",
+    grassDark: "#2f632b",
+    parkBase: "#499c4d",
+    parkStripeLight: "#5cb35c",
+    parkStripeDark: "#3c8742",
+    parkHighlight: "#86d978",
+    parkShadow: "#2b6b32",
+    tallGrassBase: "#377835",
+    tallGrassMid: "#509c44",
+    tallGrassTip: "#8fd669",
+    dirtBase: "#a8825b",
+    dirtLight: "#c49e74",
+    dirtMid: "#8c6947",
+    dirtDark: "#664a30",
+    dirtPebble: "#e0d4c3",
+    sandBase: "#e8d29c",
+    sandLight: "#f7e6ba",
+    sandMid: "#cfb780",
+    sandWet: "#ad945e",
+    sandSparkle: "#fff9e0",
+    // Clean pale granite/limestone urban sidewalks (distinct from New England cobblestones!)
+    sidewalkBase: "#d6d1c7",
+    sidewalkLight: "#ebe7de",
+    sidewalkMid: "#c2bdb3",
+    sidewalkDark: "#99948b",
+    sidewalkJoint: "#7d7870",
+    sidewalkMortar: "#7d7870",
+    sidewalkCurbTop: "#f5f2eb",
+    sidewalkCurbFace: "#8c877f",
+    sidewalkCurbShadow: "#2d2f36",
+    roadRes: "#505561",
+    roadResDark: "#424752",
+    roadResLight: "#606673",
+    roadMain: "#444954",
+    roadMainDark: "#373b45",
+    roadMainLight: "#535966",
+    highway: "#363b45",
+    highwayBase: "#363b45",
+    highwayDark: "#2b2f38",
+    highwayLight: "#454b57",
+    highwayTrack: "#3f4552",
+    highwayYellow: "#f5c53b",
+    highwayMedian: "#c9c6be",
+    parkingBase: "#50545e",
+    parkingLight: "#5e636e",
+    parkingDark: "#40444d",
+    roadShoulder: "#f2f5f8",
+    roadDashWhite: "#f5f8fc",
+    roadYellow: "#f5c53b",
+    crosswalkWhite: "#ffffff",
+    crosswalkEdge: "#c4ccd6",
+    // Deep Potomac River blue-teal water!
+    waterBase: "#2b6f94",
+    waterDeep: "#1e5273",
+    waterMid: "#3988ad",
+    waterShallow: "#5eb0cf",
+    waterShallowLight: "#98d9ed",
+    waterLight: "#7bc6e0",
+    waterShimmer: "#fff0f6",
+    treeOutline: "#162b1c",
+    treeDark: "#23572d",
+    treeMid: "#3d8542",
+    treeLight: "#66b557",
+    treeHighlight: "#9ae07b",
+    pineDark: "#1c4732",
+    pineMid: "#2c6646",
+    pineLight: "#448c5f",
+    pineHighlight: "#70ba86",
+    treeTrunk: "#69452d",
+    treeTrunkDark: "#42291a",
+    treeTrunkLight: "#8f6142",
+  },
 };
 
 // Selectable house architectural styles & non-residential building kinds (for Paint modal & house_colors.json)
@@ -1136,7 +1213,7 @@ export const HOUSE_COLOR_PRESETS = {
     windowGlow: "#b4def2",
   },
   sage: {
-    label: "Newton Sage",
+    label: "Classic Sage",
     swatch: "#9fc096",
     roofLight: "#9c7054",
     roofMain: "#7a533c",
@@ -1488,6 +1565,24 @@ export const HOUSE_COLOR_PRESETS = {
     windowGlow: "#ffe680",
     isStucco: true,
   },
+  potomac_limestone: {
+    label: "Capital Limestone",
+    swatch: "#ebe6da",
+    roofLight: "#6b7380",
+    roofMain: "#4c535e",
+    roofDark: "#30353d",
+    wallLight: "#faf7f0",
+    wallMain: "#ebe6da",
+    wallShade: "#ccc5b6",
+    trim: "#ffffff",
+    trimShade: "#d6d0c3",
+    door: "#243b63",
+    doorDark: "#142440",
+    shutter: "#2b3648",
+    porchWood: "#d4cec2",
+    windowGlow: "#ffeaa6",
+    isStone: true,
+  },
 };
 
 export const ROOF_PRESETS = {
@@ -1685,6 +1780,31 @@ export function resolveHouseStyle(building, colorOverrideMap = {}, biomeConfig =
     baseStyle = building.isHomeBase
       ? { ...HOUSE_COLOR_PRESETS.machiya_slate, door: "#c93838" }
       : { ...eaPalettes[hash % eaPalettes.length] };
+  } else if (houseStyleMode === "mid_atlantic_brick") {
+    const hash = Math.abs(
+      (building.styleIndex || 1) * 7 + (building.bounds?.minX || 0) * 13 + (building.bounds?.minY || 0) * 29
+    );
+    const isMonumentCivic =
+      isCivic ||
+      building.kind === "museum" ||
+      building.kind === "city_hall" ||
+      building.kind === "post_office";
+    if (isMonumentCivic) {
+      baseStyle = { ...HOUSE_COLOR_PRESETS.potomac_limestone };
+    } else if (building.isHomeBase) {
+      baseStyle = { ...HOUSE_COLOR_PRESETS.brick, door: "#244778", shutter: "#1e3454" };
+    } else {
+      // Iconic Washington DC / Georgetown / Mid-Atlantic Federal red-brick & painted brick rowhouses!
+      const dcPalettes = [
+        HOUSE_COLOR_PRESETS.brick,
+        HOUSE_COLOR_PRESETS.brick,
+        HOUSE_COLOR_PRESETS.potomac_limestone,
+        HOUSE_COLOR_PRESETS.buttercream,
+        HOUSE_COLOR_PRESETS.slate_blue,
+        HOUSE_COLOR_PRESETS.red_clapboard,
+      ];
+      baseStyle = { ...dcPalettes[hash % dcPalettes.length] };
+    }
   } else if (building.isHomeBase) {
     baseStyle = { ...HOUSE_COLOR_PRESETS.yellow };
   } else if (building.bcCampus) {

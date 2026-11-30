@@ -24,6 +24,7 @@ import {
 } from "./generator/pack_builder.js";
 import { geocodeAddress } from "./generator/geocode.js";
 import { BIOME_LIST, SEASON_LIST, SEASONS } from "./biomes.js";
+import { detectLocalFlair } from "./local_flair.js";
 import {
   HERO_HAIR_STYLES,
   HERO_HAIR_COLORS,
@@ -465,11 +466,21 @@ export function createNeighborhoodStudio({
     const nextSeason = String(selectActiveSeason?.value || "").trim();
     if (!nextBiome) return;
     try {
+      const nextLocalFlair = detectLocalFlair({
+        lat: workingPack.worldMap?.origin?.lat,
+        lon: workingPack.worldMap?.origin?.lon,
+        countryCode: workingPack.meta?.countryCode || "",
+        townName: workingPack.meta?.townName || "",
+        address: workingPack.meta?.homeAddress || workingPack.worldMap?.origin?.address || "",
+        biomeId: nextBiome,
+        preset: workingPack.meta?.preset || "",
+      });
       workingPack = {
         ...workingPack,
         meta: {
           ...(workingPack.meta || {}),
           biome: nextBiome,
+          localFlair: nextLocalFlair,
           ...(nextSeason ? { season: nextSeason } : {}),
         },
         worldMap: {
@@ -477,6 +488,7 @@ export function createNeighborhoodStudio({
           meta: {
             ...(workingPack.worldMap?.meta || {}),
             biome: nextBiome,
+            localFlair: nextLocalFlair,
             ...(nextSeason ? { season: nextSeason } : {}),
           },
         },

@@ -29,7 +29,8 @@ export const CRITTER_ARCHETYPES = {
     chaseSpeed: 22,
     fleeSpeed: 68,
     hitRadius: 13.0,
-    hitToast: "💥 OUCH! A feisty Newton squirrel darted at your shoes and took 1 heart!",
+    hitToast: "💥 OUCH! A feisty neighborhood squirrel darted at your shoes and took 1 heart!",
+    newtonHitToast: "💥 OUCH! A feisty Newton squirrel darted at your shoes and took 1 heart!",
     shooToast: "🐿️ CHITTER-CHITTER! The wild squirrel scampered up toward the trees!",
     variants: 1,
     hasTrailingLeash: false,
@@ -89,7 +90,7 @@ export const CRITTER_ARCHETYPES = {
     chaseSpeed: 21,
     fleeSpeed: 62,
     hitRadius: 13.0,
-    hitToast: "💥 SQUEAK! A curious Jerusalem rock hyrax bumped your sneakers and took 1 heart!",
+    hitToast: "💥 SQUEAK! A curious rock hyrax bumped your sneakers and took 1 heart!",
     shooToast: "🐹 SQUEAK! The plump rock hyrax scampered safely onto a sunny limestone wall!",
     variants: 1,
     hasTrailingLeash: false,
@@ -285,9 +286,11 @@ export function getRegionalStreetChants(biomeConfig = null, cityShort = "Town", 
     };
   }
   return {
-    protestChants: PROTEST_CHANTS.map((c) =>
-      c === "HONK FOR NEWTON!" ? `HONK FOR ${city}!` : c
-    ),
+    protestChants: PROTEST_CHANTS.map((c) => {
+      if (c === "HONK FOR NEWTON!") return `HONK FOR ${city}!`;
+      if (c === "TOO MANY TURKEYS!" && style !== "new_england") return "MORE PLAYGROUNDS!";
+      return c;
+    }),
     bikerChants: ["ON YOUR LEFT!", "SHARE THE ROAD!", "STRAVA PR!", "BIKE LANE!", "WATCH CARBON!"],
     joggerChants: JOGGER_CHANTS,
   };
@@ -1418,6 +1421,7 @@ export function tossSnackAtAnimal(entry, playerX, playerY, options = {}) {
     hasAcorn = false,
     consumeAcorn = null,
     isEasyMode = false,
+    isNewton = false,
   } = options || {};
   const canUseSnack = Boolean(isEasyMode || hasSnack);
   const canUseAcorn = Boolean(!canUseSnack && hasAcorn);
@@ -1427,7 +1431,9 @@ export function tossSnackAtAnimal(entry, playerX, playerY, options = {}) {
       tossed: false,
       fed: false,
       needsSnack: true,
-      toast: "🥨 Out of snacks & acorns! Grab snacks at Home Base Kitchen, Mom, J.P. Licks, or Rosenfeld's — or find Lucky Acorns in tall grass!",
+      toast: isNewton
+        ? "🥨 Out of snacks & acorns! Grab snacks at Home Base Kitchen, Mom, J.P. Licks, or Rosenfeld's — or find Lucky Acorns in tall grass!"
+        : "🥨 Out of snacks & acorns! Grab snacks at Home Base Kitchen, Mom, or local bakeries & cafes — or find Lucky Acorns in tall grass!",
     };
   }
   const usedFood = canUseSnack ? "snack" : "acorn";
@@ -1715,7 +1721,10 @@ export function checkStreetLifeContact(
         speed: cr.kind === "dog" ? 142 : 128,
         duration: 0.24,
         bubbleSprite: "bubble_ouch",
-        toast: arch?.hitToast || "💥 OUCH! A wild neighborhood critter bumped you and took 1 heart!",
+        toast:
+          (streetLife?.isNewton === true && arch?.newtonHitToast) ||
+          arch?.hitToast ||
+          "💥 OUCH! A wild neighborhood critter bumped you and took 1 heart!",
       };
     }
   }

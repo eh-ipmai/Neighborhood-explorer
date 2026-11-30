@@ -152,6 +152,30 @@ export const BIOME_PRESETS = {
     parkSports: "us_baseball",
     wildlifeStyle: "temperate",
   },
+  mid_atlantic_capital: {
+    id: "mid_atlantic_capital",
+    label: "🏛️ Mid-Atlantic Brick & Blossoms",
+    shortLabel: "Mid-Atlantic Brick",
+    paletteKey: "mid_atlantic",
+    backgroundRgb: [46, 74, 58],
+    sunWash: [
+      { stop: 0, color: "rgba(255, 240, 206, 0.19)" },
+      { stop: 0.48, color: "rgba(255, 214, 226, 0.07)" },
+      { stop: 1, color: "rgba(200, 236, 210, 0)" },
+    ],
+    treeStyle: "mid_atlantic_blossom",
+    sidewalkStyle: "concrete_slab",
+    roadStyle: "us",
+    curbStyle: "granite",
+    streetSignStyle: "us_green",
+    houseStyle: "mid_atlantic_brick",
+    shrubStyle: "boxwood",
+    hasFallenLeaves: false,
+    hasLeafPiles: false,
+    ambientParticleStyle: "spring_petals",
+    parkSports: "us_baseball",
+    wildlifeStyle: "temperate",
+  },
   southwest_desert: {
     id: "southwest_desert",
     label: "🌵 Southwest Adobe & Desert",
@@ -387,6 +411,12 @@ export function detectLocalQuirks({
   if (countryCode === "jp" || blob.includes("kyoto") || blob.includes("tokyo")) {
     quirks.push("east_asian_lanterns");
   }
+  if (
+    (hasCoord && lat >= 38.78 && lat <= 39.04 && lon >= -77.18 && lon <= -76.90) ||
+    /\b(washington,?\s*d\.?c\.?|district of columbia|georgetown|capitol hill|dupont circle|tidal basin)\b/.test(blob)
+  ) {
+    quirks.push("dc_cherry_blossoms");
+  }
   return Array.from(new Set(quirks));
 }
 
@@ -412,6 +442,7 @@ export function applySeasonToBiomeConfig(baseBiome, season = "fall", quirks = []
   const isSnowyWinterRegion =
     id === "new_england_autumn" ||
     id === "temperate_green" ||
+    id === "mid_atlantic_capital" ||
     id === "alpine" ||
     id === "european_historic" ||
     id === "east_asian_urban" ||
@@ -450,7 +481,13 @@ export function applySeasonToBiomeConfig(baseBiome, season = "fall", quirks = []
     cfg.hasLeafPiles = false;
     cfg.hasSnowGround = false;
     cfg.hasSnowRoofs = false;
-    if (id === "new_england_autumn" || id === "temperate_green" || id === "european_historic" || id === "east_asian_urban") {
+    if (
+      id === "new_england_autumn" ||
+      id === "temperate_green" ||
+      id === "mid_atlantic_capital" ||
+      id === "european_historic" ||
+      id === "east_asian_urban"
+    ) {
       cfg.paletteKey = "spring_blossom";
       cfg.treeStyle = "spring_blossom";
       cfg.ambientParticleStyle = "spring_petals";
@@ -474,13 +511,26 @@ export function applySeasonToBiomeConfig(baseBiome, season = "fall", quirks = []
       cfg.treeStyle = "temperate_summer";
       cfg.ambientParticleStyle = "summer_petals";
       cfg.backgroundRgb = [42, 68, 44];
+    } else if (id === "mid_atlantic_capital") {
+      cfg.paletteKey = "mid_atlantic";
+      cfg.treeStyle = "mid_atlantic_blossom";
+      cfg.ambientParticleStyle = "summer_petals";
+      cfg.backgroundRgb = [44, 74, 54];
     } else if (id === "tundra") {
       cfg.paletteKey = "alpine_green";
       cfg.treeStyle = "alpine_conifer";
       cfg.ambientParticleStyle = "summer_petals";
     }
   } else if (s === "fall") {
-    if (id === "temperate_green" || id === "european_historic" || id === "alpine") {
+    if (id === "mid_atlantic_capital") {
+      // Milder humid-subtropical Mid-Atlantic fall: lush emerald lawns + mixed green/gold/russet oaks!
+      cfg.paletteKey = "mid_atlantic";
+      cfg.treeStyle = "mid_atlantic_fall";
+      cfg.hasFallenLeaves = true;
+      cfg.hasLeafPiles = false;
+      cfg.ambientParticleStyle = "autumn_leaves";
+      cfg.backgroundRgb = [52, 72, 52];
+    } else if (id === "temperate_green" || id === "european_historic" || id === "alpine") {
       cfg.paletteKey = "autumn_golden";
       cfg.treeStyle = "autumn_new_england";
       cfg.hasFallenLeaves = true;
@@ -665,17 +715,35 @@ export function detectBiomeForLocation({
     return "european_historic";
   }
 
-  // 9. US Northeast keeps classic New England Autumn; other temperate regions default to lush Temperate Green
-  if (
-    cc === "us" &&
+  // 9. US Mid-Atlantic & Capital Corridor (Washington DC, Maryland, Virginia, Delaware, Philadelphia, Baltimore)
+  //    Distinct humid-subtropical climate, Federal red-brick rowhouses, neoclassical limestone & cherry blossoms!
+  const hasCoord =
     typeof lat === "number" &&
     typeof lon === "number" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lon);
+  const isMidAtlanticName =
+    /\b(washington,?\s*d\.?c\.?|district of columbia|georgetown|capitol hill|dupont circle|adams morgan|foggy bottom|kalorama|bethesda|silver spring|chevy chase|baltimore|annapolis|philadelphia|arlington,?\s*va|alexandria,?\s*va|richmond,?\s*va)\b/.test(
+      lowerTown
+    ) ||
+    /,\s*(dc|md|va|de)\b/.test(lowerTown);
+  const inMidAtlanticBox =
+    hasCoord && lat >= 36.6 && lat <= 40.15 && lon >= -79.0 && lon <= -74.3;
+  if ((cc === "us" || !cc) && (isMidAtlanticName || (cc === "us" && inMidAtlanticBox))) {
+    return "mid_atlantic_capital";
+  }
+
+  // 10. US New England & Northeast keeps classic New England Autumn;
+  //     all other US & global temperate regions default to lush Temperate Green!
+  if (
+    cc === "us" &&
+    hasCoord &&
     lat >= 40.2 &&
     lon >= -76.5
   ) {
     return "new_england_autumn";
   }
-  if (cc && cc !== "us") {
+  if (cc || hasCoord) {
     return "temperate_green";
   }
 

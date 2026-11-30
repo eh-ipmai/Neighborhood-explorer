@@ -82,18 +82,83 @@ const OUTFIT_DISPLAY_NAMES = {
   link: "🗡️ Link (Hero of Hyrule) Outfit",
 };
 
-export function getItemMeta(itemId) {
-  return (
-    DYNAMIC_ITEM_META.get(itemId) ||
-    ITEM_CATALOG[itemId] || {
-      name: String(itemId || "Mystery Item")
-        .replace(/_/g, " ")
-        .replace(/\b\w/g, (c) => c.toUpperCase()),
-      icon: "⭐",
-      sprite: "item_badge",
-      desc: "A special neighborhood keepsake!",
+const GENERIC_ITEM_OVERRIDES = {
+  folded_map: { desc: "Unrolls neighborhood streets as you explore!" },
+  trail_compass: { desc: "Helps spot hidden trails in local parks & woods." },
+  field_stamp: { name: "Park Explorer Stamp", desc: "Official park scout stamp from a local park!" },
+  fresh_challah_bag: { desc: "Fresh warm bread & treats from a local bakery!" },
+  double_scoop_cone: { desc: "Sweet explorer energy from a local treat shop!" },
+  library_card: { name: "Explorer Library Card", desc: "Unlocks books & secret reading nooks!" },
+  golden_mizuno_glove: { desc: "All-star fielder's mitt from a local ballpark!" },
+  coop_badge: { desc: "Best friends neighborhood hangout badge!" },
+  friendship_bracelet: { name: "Friendship Bracelet", desc: "Special neighborhood friendship keepsake!" },
+  safety_whistle: { desc: "Official Crosswalk Star whistle from Crossing Guard Pat!" },
+  explorer_bandages: { desc: "Handy pocket first-aid kit from a local plaza!" },
+  hilltop_spyglass: { desc: "Spot neighborhood landmarks from up high!" },
+  chime_keychain: { name: "Peace Chime Keychain", desc: "Musical keepsake from a local house of worship!" },
+  swim_pass: { name: "Explorer Swim Pass", desc: "Official summer swim pass from a local waterfront!" },
+  centre_token: { name: "Neighborhood Explorer Token", desc: "Heart-of-the-neighborhood compass token!" },
+  golden_bookmark: { desc: "Shiny ribbon bookmark from a local bookstore!" },
+  mini_basketball: { desc: "Bouncy court ball from a local school or playground!" },
+  fire_badge: { desc: "Awarded by your local Fire Station!" },
+  highlands_taco: { name: "Warm Neighborhood Snack", desc: "Delicious fuel from a local eatery!" },
+  music_note_pin: { name: "Neighborhood Music Pin", desc: "Musical explorer keepsake!" },
+  donut_box: { name: "Warm Donut Box", desc: "Sweet hiking treat from a local bakery!" },
+  duck_feather: { desc: "Lucky shimmering feather from a local pond!" },
+  songbook_star: { name: "Community Star Keepsake", desc: "Warm keepsake from a local house of worship!" },
+  honey_cake: { desc: "Warm sweet treat from a neighborhood kitchen!" },
+  pretzel_bag: { name: "Warm Neighborhood Pretzel", desc: "Crispy snack from a local shop!" },
+  spooky_lantern: { desc: "Glowing lantern from a local historic burying ground — keeps graveyard ghosts away from you!" },
+  ghost_charm: { desc: "Shimmering spirit keepsake from a local historic cemetery!" },
+  graveyard_sword: {
+    name: "Explorer's Graveyard Sword",
+    desc: "Gleaming hero sword — press J to fight graveyard enemies and startle wild critters!",
+  },
+};
+
+let activeItemNeighborhoodMeta = { isNewton: true, townName: "Newton Centre" };
+
+export function setActiveItemNeighborhoodMeta(meta = null) {
+  if (!meta || typeof meta !== "object") {
+    activeItemNeighborhoodMeta = { isNewton: true, townName: "Newton Centre" };
+    return;
+  }
+  activeItemNeighborhoodMeta = {
+    isNewton: Boolean(meta.isNewton),
+    townName: meta.townName || "",
+  };
+}
+
+export function getItemMeta(itemId, opts = null) {
+  const dynamic = DYNAMIC_ITEM_META.get(itemId);
+  if (dynamic) return dynamic;
+  const base = ITEM_CATALOG[itemId];
+  if (base) {
+    const isNewton = opts && typeof opts.isNewton === "boolean"
+      ? opts.isNewton
+      : activeItemNeighborhoodMeta.isNewton;
+    if (!isNewton && GENERIC_ITEM_OVERRIDES[itemId]) {
+      const override = GENERIC_ITEM_OVERRIDES[itemId];
+      if (itemId === "folded_map") {
+        const town = (opts?.townName || activeItemNeighborhoodMeta.townName || "").trim();
+        return {
+          ...base,
+          ...override,
+          desc: town ? `Unrolls ${town} streets as you explore!` : override.desc,
+        };
+      }
+      return { ...base, ...override };
     }
-  );
+    return base;
+  }
+  return {
+    name: String(itemId || "Mystery Item")
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase()),
+    icon: "⭐",
+    sprite: "item_badge",
+    desc: "A special neighborhood keepsake!",
+  };
 }
 
 /**
@@ -300,7 +365,19 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
   const mapH = worldMap.dimensions.height;
   const scaleMeters = worldMap.scaleMetersPerTile || 6;
   const neighborhoodMeta = getNeighborhoodMeta(worldMap);
+  setActiveItemNeighborhoodMeta(neighborhoodMeta);
   const effectiveStorageKey = storageKey || neighborhoodMeta.saveStorageKey;
+  const isSoccerBiome =
+    neighborhoodMeta.biomeConfig?.parkSports === "soccer_primary" ||
+    neighborhoodMeta.biomeConfig?.parkSports === "coastal_beach" ||
+    neighborhoodMeta.biomeConfig?.parkSports === "europe_tennis_soccer";
+  const getOutfitDisplayName = (outfitId) => {
+    if (outfitId === "baseball" && isSoccerBiome) return "⚽ Neighborhood Soccer Kit";
+    if (outfitId === "polo" && !neighborhoodMeta.isNewton && neighborhoodMeta.heroProfile?.headwear !== "kippah") {
+      return "👕 Explorer Outfit";
+    }
+    return OUTFIT_DISPLAY_NAMES[outfitId] || outfitId;
+  };
 
   if (worldMap?.meta?.items) {
     registerDynamicItems(worldMap.meta.items);
@@ -771,7 +848,7 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
                 ? " Now you can wade through Crystal Lake, Bullough's Pond & water areas!"
                 : " Now you can wade through local lakes, ponds & water areas!"
               : "";
-          lines.push(`🎉 New Outfit Unlocked: ${OUTFIT_DISPLAY_NAMES[questEvent.unlockedOutfit]}!${outfitExtra} Press O to switch outfits!`);
+          lines.push(`🎉 New Outfit Unlocked: ${getOutfitDisplayName(questEvent.unlockedOutfit)}!${outfitExtra} Press O to switch outfits!`);
           fanfareQueue.push({
             itemId: `outfit_${questEvent.unlockedOutfit}`,
             sourceLabel: `Outfit Unlocked: ${questEvent.quest.title}`,
@@ -862,7 +939,7 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
                 ? " Now you can wade through Crystal Lake, Bullough's Pond & water areas!"
                 : " Now you can wade through local lakes, ponds & water areas!"
               : "";
-          lines.push(`🎉 New Outfit Unlocked: ${OUTFIT_DISPLAY_NAMES[questEvent.unlockedOutfit]}!${outfitExtra} Press O to switch outfits!`);
+          lines.push(`🎉 New Outfit Unlocked: ${getOutfitDisplayName(questEvent.unlockedOutfit)}!${outfitExtra} Press O to switch outfits!`);
           fanfareQueue.push({
             itemId: `outfit_${questEvent.unlockedOutfit}`,
             sourceLabel: `Outfit Unlocked: ${questEvent.quest.title}`,

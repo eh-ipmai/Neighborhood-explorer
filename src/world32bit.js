@@ -1114,6 +1114,78 @@ export function upgradeAtlasTo32Bit(sprites, P, biomeConfig = null) {
       37
     );
     sprites.tree_oak = sprites.tree_oak_0;
+  } else if (treeStyle === "mid_atlantic_blossom") {
+    // Potomac Emerald Oak + Iconic Pink Yoshino Cherry Blossom + Creamy Southern Magnolia!
+    sprites.tree_oak_0 = bakeAutumnOakTree(
+      {
+        outline: "#142917",
+        deep: "#22542b",
+        mid: "#3a823c",
+        light: "#62b04d",
+        crown: "#92d66b",
+        speck: "#c8f299",
+      },
+      11
+    );
+    sprites.tree_oak_1 = bakeFloweringTree(
+      {
+        outline: "#421e31",
+        deep: "#b85c84",
+        mid: "#f094bc",
+        light: "#ffbddb",
+        crown: "#ffe3f0",
+        speck: "#ffffff",
+      },
+      23
+    );
+    sprites.tree_oak_2 = bakeFloweringTree(
+      {
+        outline: "#1f3021",
+        deep: "#446e48",
+        mid: "#82a87e",
+        light: "#e6ede1",
+        crown: "#fffaf0",
+        speck: "#ffe3ee",
+      },
+      37
+    );
+    sprites.tree_oak = sprites.tree_oak_0;
+  } else if (treeStyle === "mid_atlantic_fall") {
+    // Milder Mid-Atlantic Autumn: lush emerald oaks mixed with warm golden-amber & soft russet canopies!
+    sprites.tree_oak_0 = bakeAutumnOakTree(
+      {
+        outline: "#162b18",
+        deep: "#27572c",
+        mid: "#42853e",
+        light: "#6eb352",
+        crown: "#9ed672",
+        speck: "#d4f29e",
+      },
+      11
+    );
+    sprites.tree_oak_1 = bakeAutumnOakTree(
+      {
+        outline: "#3d2610",
+        deep: "#8c571c",
+        mid: "#cc8c29",
+        light: "#f0b942",
+        crown: "#ffe375",
+        speck: "#fff5bd",
+      },
+      23
+    );
+    sprites.tree_oak_2 = bakeAutumnOakTree(
+      {
+        outline: "#381c14",
+        deep: "#7a3622",
+        mid: "#b55a31",
+        light: "#de8643",
+        crown: "#f7bc63",
+        speck: "#ffe69e",
+      },
+      37
+    );
+    sprites.tree_oak = sprites.tree_oak_0;
   } else if (treeStyle === "temperate_summer") {
     sprites.tree_oak_0 = bakeAutumnOakTree(
       {
@@ -1192,6 +1264,8 @@ export function upgradeAtlasTo32Bit(sprites, P, biomeConfig = null) {
     treeStyle === "autumn_new_england" ||
     treeStyle === "temperate_summer" ||
     treeStyle === "spring_blossom" ||
+    treeStyle === "mid_atlantic_blossom" ||
+    treeStyle === "mid_atlantic_fall" ||
     treeStyle === "alpine_conifer"
   ) {
     const { canvas, ctx } = makeHdCanvas(44, 60);

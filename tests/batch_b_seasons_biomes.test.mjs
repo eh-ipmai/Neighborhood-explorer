@@ -91,11 +91,40 @@ test("4-season detection handles Northern/Southern hemispheres & regional winter
 });
 
 test("Expanded world biomes (Tundra, Alpine, Tropical, European, East Asian) detect & map to valid palettes", () => {
+  // Expanded world biomes (Tundra, Alpine, Tropical, European, East Asian) detect & map to valid palettes
   assert.equal(detectBiomeForLocation({ lat: 64.1466, lon: -21.9426, countryCode: "is", townName: "Reykjavik, Iceland" }), "tundra");
   assert.equal(detectBiomeForLocation({ lat: 46.0207, lon: 7.7491, countryCode: "ch", townName: "Zermatt, Switzerland" }), "alpine");
   assert.equal(detectBiomeForLocation({ lat: 35.7148, lon: 139.7967, countryCode: "jp", townName: "Tokyo, Japan" }), "east_asian_urban");
   assert.equal(detectBiomeForLocation({ lat: 21.3069, lon: -157.8583, countryCode: "us", townName: "Honolulu, HI" }), "tropical_coastal");
   assert.equal(detectBiomeForLocation({ lat: 48.8566, lon: 2.3522, countryCode: "fr", townName: "Paris, France" }), "european_historic");
+
+  // Washington, DC vs Newton, MA must detect distinct regional biomes, and non-Northeast US cities map to Temperate Green!
+  assert.equal(
+    detectBiomeForLocation({ lat: 38.9072, lon: -77.0369, countryCode: "us", townName: "Washington, DC" }),
+    "mid_atlantic_capital"
+  );
+  assert.equal(
+    detectBiomeForLocation({ lat: 42.3192, lon: -71.1927, countryCode: "us", townName: "Newton, MA" }),
+    "new_england_autumn"
+  );
+  assert.equal(
+    detectBiomeForLocation({ lat: 41.8781, lon: -87.6298, countryCode: "us", townName: "Chicago, IL" }),
+    "temperate_green"
+  );
+  // Seattle, Washington MUST NOT be misclassified as Washington, DC!
+  assert.equal(
+    detectBiomeForLocation({ lat: 47.6062, lon: -122.3321, countryCode: "us", townName: "Seattle, Washington" }),
+    "temperate_green"
+  );
+
+  // Even in fall, Washington DC stays visually distinct from Newton, MA!
+  const dcFall = applySeasonToBiomeConfig(BIOME_PRESETS.mid_atlantic_capital, "fall");
+  const newtonFall = applySeasonToBiomeConfig(BIOME_PRESETS.new_england_autumn, "fall");
+  assert.notEqual(dcFall.paletteKey, newtonFall.paletteKey);
+  assert.notEqual(dcFall.treeStyle, newtonFall.treeStyle);
+  assert.notEqual(dcFall.houseStyle, newtonFall.houseStyle);
+  assert.notEqual(dcFall.sidewalkStyle, newtonFall.sidewalkStyle);
+  assert.notEqual(dcFall.wildlifeStyle, newtonFall.wildlifeStyle);
 
   for (const preset of Object.values(BIOME_PRESETS)) {
     assert.ok(PALETTES[preset.paletteKey], `Missing palette ${preset.paletteKey} for biome ${preset.id}`);
