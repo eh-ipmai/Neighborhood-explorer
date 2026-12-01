@@ -72,6 +72,7 @@ import {
 } from "./audio.js";
 import { createHomeInteriorSystem } from "./house_interior.js";
 import {
+  PALETTES,
   buildSnesSpriteAtlas,
   bakeSnesBuildingCanvas,
   bake32BitHouseStack,
@@ -365,6 +366,29 @@ async function boot() {
 
   const neighborhoodMeta = getNeighborhoodMeta(worldMap);
   const biomeConfig = neighborhoodMeta.biomeConfig;
+  const activePalette = PALETTES[biomeConfig?.paletteKey || "autumn_golden"] || PALETTES.autumn_golden;
+  const parseHexRgb = (hex, fallback = [160, 120, 60]) => {
+    if (typeof hex !== "string" || !hex.startsWith("#") || hex.length < 7) return fallback;
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? fallback : [r, g, b];
+  };
+  const rgbCss = (rgb) => `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+  const paletteRgb = {
+    grassMid: parseHexRgb(activePalette.grassMid, [186, 118, 38]),
+    grassDark: parseHexRgb(activePalette.grassDark, [122, 68, 28]),
+    sandWet: parseHexRgb(activePalette.sandWet, [181, 145, 83]),
+    sandMid: parseHexRgb(activePalette.sandMid, [198, 166, 102]),
+    sidewalkCurbTop: parseHexRgb(activePalette.sidewalkCurbTop, [223, 208, 200]),
+    sidewalkCurbFace: parseHexRgb(activePalette.sidewalkCurbFace, [107, 89, 91]),
+    sidewalkCurbShadow: parseHexRgb(activePalette.sidewalkCurbShadow, [66, 52, 54]),
+    sidewalkBase: parseHexRgb(activePalette.sidewalkBase, [152, 134, 130]),
+    dirtMid: parseHexRgb(activePalette.dirtMid, [142, 108, 72]),
+    waterShallow: parseHexRgb(activePalette.waterShallow, [86, 149, 191]),
+    waterDeep: parseHexRgb(activePalette.waterDeep, [44, 96, 140]),
+    waterShimmer: parseHexRgb(activePalette.waterShimmer, [255, 240, 206]),
+  };
   const houseColorsStorageKey = neighborhoodMeta.houseColorsStorageKey || HOUSE_COLORS_STORAGE_KEY;
   const homeAddrLabel = neighborhoodMeta.homeAddress;
   if (typeof document !== "undefined" && document.body) {
@@ -681,18 +705,47 @@ async function boot() {
   const dustPuffs = [];
   const leafParticles = [];
   const worldFx = []; // Tailored defeat/interaction animations (bone collapse, ectoplasm vortex, beams, flashlight cones, wind swirls)
-  const ambientLeaves = Array.from({ length: 8 }, (_, i) => ({
+  const isSnowClimate = biomeConfig?.ambientParticleStyle === "snowflakes" || Boolean(biomeConfig?.hasSnowGround);
+  const isHotClimate =
+    biomeConfig?.id === "israel_desert" ||
+    biomeConfig?.id === "southwest_desert" ||
+    biomeConfig?.id === "tropical_coastal" ||
+    (biomeConfig?.id === "israel_coastal" && biomeConfig?.season !== "winter");
+  const allowChimneySmoke = !isHotClimate;
+  const ambientLeafCount = isSnowClimate ? 16 : 8;
+  const ambientLeaves = Array.from({ length: ambientLeafCount }, (_, i) => ({
     ox: ((i * 53) % VIEW_W) - VIEW_W / 2,
     oy: ((i * 37) % VIEW_H) - VIEW_H / 2,
-    vx: 10 + (i % 3) * 4,
-    vy: 6 + (i % 4) * 2.5,
+    vx: isSnowClimate ? 6 + (i % 3) * 3 : 10 + (i % 3) * 4,
+    vy: isSnowClimate ? 9 + (i % 4) * 3 : 6 + (i % 4) * 2.5,
     phase: i * 1.1,
     sprite: `fx_leaf_${i % 3}`,
   }));
+  // Overhead gliding neighborhood songbirds / coastal gulls with subtle ground shadows!
+  const ambientBirds = Array.from({ length: 3 }, (_, i) => ({
+    ox: ((i * 117) % (VIEW_W + 80)) - (VIEW_W / 2 + 40),
+    oy: ((i * 59) % VIEW_H) - VIEW_H / 2,
+    vx: 22 + i * 5,
+    vy: (i % 2 === 0 ? -4 : 3.5),
+    phase: i * 2.3,
+    flapRate: 6 + (i % 2) * 1.5,
+  }));
+  // Fluttering park butterflies (spring/summer/Mediterranean) & golden-hour fireflies (autumn/dusk)!
+  const ambientAirCritters = isSnowClimate
+    ? []
+    : Array.from({ length: 4 }, (_, i) => ({
+        ox: ((i * 83) % VIEW_W) - VIEW_W / 2,
+        oy: ((i * 47) % VIEW_H) - VIEW_H / 2,
+        vx: (i % 2 === 0 ? 1 : -1) * (5 + (i % 3) * 2),
+        vy: (i % 2 === 0 ? -2.5 : 2.2),
+        phase: i * 1.7,
+        kind: i % 2 === 0 ? "butterfly" : "firefly",
+      }));
   const tossedSnacks = [];
   const groundDrops = [];
   let dustCooldown = 0;
   let leafTrailCooldown = 0;
+  let exhaustCooldown = 0;
 
   function spawnSpriteParticle(opts) {
     leafParticles.push(opts);
@@ -2224,22 +2277,15 @@ async function boot() {
   }
 
   function spawnWaterSplashBurst(wx, wy, count = 6, spread = 36) {
-    const splashShades = [
-      [230, 250, 255],
-      [154, 224, 248],
-      [96, 184, 224],
-      [255, 250, 232],
-    ];
     for (let i = 0; i < count; i++) {
       leafParticles.push({
         x: wx + (Math.random() * 10 - 5),
         y: wy + (Math.random() * 4 - 2),
         vx: (Math.random() - 0.5) * spread,
-        vy: -14 - Math.random() * 18,
-        life: 0.28 + Math.random() * 0.2,
-        shade: splashShades[i % splashShades.length],
-        w: i % 2 === 0 ? 3 : 2,
-        h: 2,
+        vy: -16 - Math.random() * 20,
+        life: 0.3 + Math.random() * 0.2,
+        sprite: i % 2 === 0 ? "fx_splash_0" : "fx_splash_1",
+        rot: Math.random() * 60 - 30,
       });
     }
   }
@@ -2793,12 +2839,52 @@ async function boot() {
       }
     }
 
-    // Gentle drifting golden-hour autumn leaves across the outdoor viewport!
+    // Gentle drifting seasonal leaves / petals / snow, overhead songbirds & fluttering butterflies/fireflies!
     for (const al of ambientLeaves) {
       al.ox += (al.vx + Math.sin(playerState.elapsedTime * 2.2 + al.phase) * 5) * dt;
       al.oy += al.vy * dt;
       if (al.ox > VIEW_W / 2 + 12) al.ox = -VIEW_W / 2 - 12;
       if (al.oy > VIEW_H / 2 + 12) al.oy = -VIEW_H / 2 - 12;
+    }
+    for (const ab of ambientBirds) {
+      ab.ox += ab.vx * dt;
+      ab.oy += (ab.vy + Math.sin(playerState.elapsedTime * 1.5 + ab.phase) * 4) * dt;
+      if (ab.ox > VIEW_W / 2 + 44) {
+        ab.ox = -VIEW_W / 2 - 44;
+        ab.oy = ((ab.oy + 53 + VIEW_H) % VIEW_H) - VIEW_H / 2;
+      }
+      if (ab.oy < -VIEW_H / 2 - 24) ab.oy = VIEW_H / 2 + 20;
+      if (ab.oy > VIEW_H / 2 + 24) ab.oy = -VIEW_H / 2 - 20;
+    }
+    for (const ac of ambientAirCritters) {
+      ac.ox += (ac.vx + Math.cos(playerState.elapsedTime * 2.8 + ac.phase) * 6) * dt;
+      ac.oy += (ac.vy + Math.sin(playerState.elapsedTime * 3.6 + ac.phase) * 5) * dt;
+      if (ac.ox > VIEW_W / 2 + 14) ac.ox = -VIEW_W / 2 - 14;
+      if (ac.ox < -VIEW_W / 2 - 14) ac.ox = VIEW_W / 2 + 14;
+      if (ac.oy > VIEW_H / 2 + 14) ac.oy = -VIEW_H / 2 - 14;
+      if (ac.oy < -VIEW_H / 2 - 14) ac.oy = VIEW_H / 2 + 14;
+    }
+    // Soft curling tailpipe exhaust puffs behind nearby moving cars & trucks!
+    exhaustCooldown -= dt;
+    if (exhaustCooldown <= 0 && !homeInterior.state.active && leafParticles.length < 64) {
+      exhaustCooldown = 0.24;
+      for (const v of roadTraffic.vehicles || []) {
+        if (v.kind === "bike" || (v.speed || 0) < 8) continue;
+        if (Math.abs(v.x - cam.x) > VIEW_W * 0.6 || Math.abs(v.y - cam.y) > VIEW_H * 0.6) continue;
+        if (Math.random() > (v.kind === "truck" ? 0.45 : 0.22)) continue;
+        const backOffX = v.dir === "e" ? -12 : v.dir === "w" ? 12 : 0;
+        const backOffY = v.dir === "s" ? -10 : v.dir === "n" ? 10 : 2;
+        leafParticles.push({
+          x: v.x + backOffX + (Math.random() * 2 - 1),
+          y: v.y + backOffY,
+          vx: backOffX * 0.6 + (Math.random() - 0.5) * 4,
+          vy: -8 - Math.random() * 5,
+          life: 0.46,
+          sprite: v.kind === "truck" ? "fx_smoke_0" : "fx_smoke_1",
+          noGravity: true,
+        });
+        if (leafParticles.length >= 64) break;
+      }
     }
 
     for (let i = dustPuffs.length - 1; i >= 0; i--) {
@@ -3212,7 +3298,7 @@ async function boot() {
             });
             dustCooldown = 0.07;
           }
-          // Fluttering autumn leaves swirling behind Liam's scooter!
+          // Fluttering biome leaves / petals / snow swirling behind Liam's scooter!
           leafTrailCooldown -= dt;
           if (leafTrailCooldown <= 0) {
             const backX =
@@ -3233,11 +3319,11 @@ async function boot() {
               vx: backX * 4 + (Math.random() - 0.5) * 26,
               vy: -14 - Math.random() * 14,
               life: 0.45 + Math.random() * 0.25,
-              shade: AUTUMN_LEAF_SHADES[Math.floor(Math.random() * AUTUMN_LEAF_SHADES.length)],
-              w: Math.random() < 0.5 ? 3 : 2,
-              h: 2,
+              sprite: `fx_leaf_${Math.floor(Math.random() * 3)}`,
+              rot: Math.random() * 360,
+              rotSpd: (Math.random() < 0.5 ? 1 : -1) * 240,
             });
-            leafTrailCooldown = 0.06;
+            leafTrailCooldown = 0.07;
           }
         }
       } else {
@@ -3609,11 +3695,11 @@ async function boot() {
     const e = tileAt(tx + 1, ty);
 
     if (tileId === 9) {
-      // Packed dirt trail / baseball infield with warm autumn-lawn grass-fringe edges
+      // Packed dirt trail / baseball infield with biome-matched grass-fringe edges
       const spr = pattern === 2 ? "dirt_pebble" : pattern % 2 === 0 ? "dirt_0" : "dirt_1";
       k.drawSprite(spr, pxPos, pyPos);
-      const fringeCol = k.rgb(186, 118, 38);
-      const fringeDark = k.rgb(122, 68, 28);
+      const fringeCol = k.rgb(...paletteRgb.grassMid);
+      const fringeDark = k.rgb(...paletteRgb.grassDark);
       if (isGreenGround(n)) {
         k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 16, height: 1, color: fringeCol });
         k.drawRect({ pos: k.vec2(pxPos + (tx % 2) * 3, pyPos + 1), width: 6, height: 1, color: fringeCol, opacity: 0.75 });
@@ -3634,11 +3720,11 @@ async function boot() {
     }
 
     if (tileId === 10) {
-      // Sunlit golden beach / playground sand with damp shoreline & warm autumn lawn edges
+      // Sunlit golden beach / playground sand with damp shoreline & biome-matched lawn edges
       const spr = pattern === 3 ? "sand_shell" : pattern % 2 === 0 ? "sand_0" : "sand_1";
       k.drawSprite(spr, pxPos, pyPos);
-      const wetSand = k.rgb(181, 145, 83);
-      const grassEdge = k.rgb(194, 126, 42);
+      const wetSand = k.rgb(...paletteRgb.sandWet);
+      const grassEdge = k.rgb(...paletteRgb.grassMid);
       if (n === 6) k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 16, height: 2, color: wetSand, opacity: 0.8 });
       if (s === 6) k.drawRect({ pos: k.vec2(pxPos, pyPos + 14), width: 16, height: 2, color: wetSand, opacity: 0.8 });
       if (w === 6) k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 2, height: 16, color: wetSand, opacity: 0.8 });
@@ -3651,35 +3737,36 @@ async function boot() {
     }
 
     if (tileId === 6) {
-      // Multi-depth auto-tiled water with warm golden-hour foam & autumn banks!
+      // Multi-depth auto-tiled 4-frame flowing water with biome-matched foam & shoreline banks!
       const isShore = n !== 6 || s !== 6 || w !== 6 || e !== 6;
-      k.drawSprite(isShore ? `water_shallow_${animFrame}` : `water_deep_${animFrame}`, pxPos, pyPos);
+      const wFrame = animFrame % 4;
+      k.drawSprite(isShore ? `water_shallow_${wFrame}` : `water_deep_${wFrame}`, pxPos, pyPos);
       if (isShore) {
-        const foam = k.rgb(255, 240, 206);
-        const foamShift = animFrame === 0 ? 0 : 1;
+        const foam = k.rgb(...paletteRgb.waterShimmer);
+        const foamShift = wFrame === 0 ? 0 : wFrame === 1 ? 1 : wFrame === 2 ? 2 : 1;
         const bankColor = (neighbor) =>
           neighbor === 10
-            ? k.rgb(198, 166, 102)
+            ? k.rgb(...paletteRgb.sandMid)
             : neighbor === 1 || isRoadTile(neighbor)
-              ? k.rgb(152, 134, 130)
-              : k.rgb(156, 102, 42);
+              ? k.rgb(...paletteRgb.sidewalkBase)
+              : k.rgb(...paletteRgb.grassMid);
 
         if (n !== 6) {
           k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 16, height: 2, color: bankColor(n) });
-          k.drawRect({ pos: k.vec2(pxPos + 1 + foamShift, pyPos + 2), width: 6, height: 1, color: foam, opacity: 0.8 });
-          k.drawRect({ pos: k.vec2(pxPos + 9 + foamShift, pyPos + 2), width: 5, height: 1, color: foam, opacity: 0.7 });
+          k.drawRect({ pos: k.vec2(pxPos + 1 + foamShift, pyPos + 2), width: 6, height: 1, color: foam, opacity: 0.82 });
+          k.drawRect({ pos: k.vec2(pxPos + 9 + (foamShift >> 1), pyPos + 2), width: 5, height: 1, color: foam, opacity: 0.72 });
         }
         if (s !== 6) {
           k.drawRect({ pos: k.vec2(pxPos, pyPos + 14), width: 16, height: 2, color: bankColor(s) });
-          k.drawRect({ pos: k.vec2(pxPos + 2 - foamShift, pyPos + 13), width: 6, height: 1, color: foam, opacity: 0.75 });
+          k.drawRect({ pos: k.vec2(pxPos + 2 - (foamShift >> 1), pyPos + 13), width: 6, height: 1, color: foam, opacity: 0.78 });
         }
         if (w !== 6) {
           k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 2, height: 16, color: bankColor(w) });
-          k.drawRect({ pos: k.vec2(pxPos + 2, pyPos + 2 + foamShift), width: 1, height: 6, color: foam, opacity: 0.75 });
+          k.drawRect({ pos: k.vec2(pxPos + 2, pyPos + 2 + foamShift), width: 1, height: 6, color: foam, opacity: 0.78 });
         }
         if (e !== 6) {
           k.drawRect({ pos: k.vec2(pxPos + 14, pyPos), width: 2, height: 16, color: bankColor(e) });
-          k.drawRect({ pos: k.vec2(pxPos + 13, pyPos + 5 - foamShift), width: 1, height: 6, color: foam, opacity: 0.75 });
+          k.drawRect({ pos: k.vec2(pxPos + 13, pyPos + 5 - (foamShift >> 1)), width: 1, height: 6, color: foam, opacity: 0.78 });
         }
       }
       return;
@@ -3694,10 +3781,11 @@ async function boot() {
     if (tileId === 1) {
       k.drawSprite((tx + ty) % 2 === 0 ? "sidewalk_0" : "sidewalk_1", pxPos, pyPos);
       const isEarth = (id) => id === 9 || id === 10;
-      const curbTop = k.rgb(223, 208, 200);
-      const curbFace = k.rgb(107, 89, 91);
-      const curbOut = k.rgb(66, 52, 54);
-      const lawnBorder = k.rgb(148, 82, 26);
+      const curbTop = k.rgb(...paletteRgb.sidewalkCurbTop);
+      const curbFace = k.rgb(...paletteRgb.sidewalkCurbFace);
+      const curbOut = k.rgb(...paletteRgb.sidewalkCurbShadow);
+      const lawnBorder = k.rgb(...paletteRgb.grassDark);
+      const earthBorder = k.rgb(...paletteRgb.dirtMid);
       if (isRoadTile(s)) {
         k.drawRect({ pos: k.vec2(pxPos, pyPos + 13), width: 16, height: 1, color: curbTop });
         k.drawRect({ pos: k.vec2(pxPos, pyPos + 14), width: 16, height: 1, color: curbFace });
@@ -3705,7 +3793,7 @@ async function boot() {
       } else if (isGreenGround(s)) {
         k.drawRect({ pos: k.vec2(pxPos, pyPos + 15), width: 16, height: 1, color: lawnBorder, opacity: 0.45 });
       } else if (isEarth(s)) {
-        k.drawRect({ pos: k.vec2(pxPos, pyPos + 15), width: 16, height: 1, color: k.rgb(142, 108, 72), opacity: 0.4 });
+        k.drawRect({ pos: k.vec2(pxPos, pyPos + 15), width: 16, height: 1, color: earthBorder, opacity: 0.4 });
       }
       if (isRoadTile(n)) {
         k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 16, height: 1, color: curbOut });
@@ -3714,7 +3802,7 @@ async function boot() {
       } else if (isGreenGround(n)) {
         k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 16, height: 1, color: lawnBorder, opacity: 0.45 });
       } else if (isEarth(n)) {
-        k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 16, height: 1, color: k.rgb(142, 108, 72), opacity: 0.4 });
+        k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 16, height: 1, color: earthBorder, opacity: 0.4 });
       }
       if (isRoadTile(e)) {
         k.drawRect({ pos: k.vec2(pxPos + 13, pyPos), width: 1, height: 16, color: curbTop });
@@ -3723,7 +3811,7 @@ async function boot() {
       } else if (isGreenGround(e)) {
         k.drawRect({ pos: k.vec2(pxPos + 15, pyPos), width: 1, height: 16, color: lawnBorder, opacity: 0.45 });
       } else if (isEarth(e)) {
-        k.drawRect({ pos: k.vec2(pxPos + 15, pyPos), width: 1, height: 16, color: k.rgb(142, 108, 72), opacity: 0.4 });
+        k.drawRect({ pos: k.vec2(pxPos + 15, pyPos), width: 1, height: 16, color: earthBorder, opacity: 0.4 });
       }
       if (isRoadTile(w)) {
         k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 1, height: 16, color: curbOut });
@@ -3732,7 +3820,7 @@ async function boot() {
       } else if (isGreenGround(w)) {
         k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 1, height: 16, color: lawnBorder, opacity: 0.45 });
       } else if (isEarth(w)) {
-        k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 1, height: 16, color: k.rgb(142, 108, 72), opacity: 0.4 });
+        k.drawRect({ pos: k.vec2(pxPos, pyPos), width: 1, height: 16, color: earthBorder, opacity: 0.4 });
       }
       return;
     }
@@ -3960,11 +4048,28 @@ async function boot() {
       }
     }
 
+    // Subtle RPG idle breathing bob when standing still + scooter speedlines when zooming!
+    const idleBreath =
+      !playerState.moving && !activeFanfare && !isWading && !isFasterNow && playerState.swordSwingTimer <= 0
+        ? Math.sin(playerState.elapsedTime * 3.2) > 0.72
+          ? -1
+          : 0
+        : 0;
+
+    if (isFasterNow && playerState.moving && !isWading && !hurtBlinkHide && !teleportHide) {
+      const f = playerState.facing;
+      const streakKey = Math.floor(playerState.elapsedTime * 14) % 2 === 0 ? "fx_speed_streak_0" : "fx_speed_streak_1";
+      const sAngle = f === "right" ? 0 : f === "left" ? 180 : f === "down" ? 90 : 270;
+      const sxOff = f === "right" ? -18 : f === "left" ? 6 : -6;
+      const syOff = f === "down" ? -18 : f === "up" ? 4 : -8;
+      k.drawSprite(streakKey, pxPos + sxOff, pyPos + syOff, 0.76, sAngle);
+    }
+
     if (!hurtBlinkHide && !teleportHide) {
       k.drawSprite(
         sprName,
         pxPos - 12 + jostleWobbleX + lungeX,
-        pyPos - 23 - hopOffset - teleportLift + wadeSink + lungeY,
+        pyPos - 23 - hopOffset - teleportLift + wadeSink + lungeY + idleBreath,
         1,
         heroAngle,
         pxPos,
@@ -3981,13 +4086,13 @@ async function boot() {
     }
 
     if (isWading && heroAngle === 0 && !hurtBlinkHide) {
-      // Crisp 16-bit water-surface submersion band + sparkling waterline foam across Liam's lower legs!
+      // Crisp 16-bit water-surface submersion band + sparkling waterline foam matched to active biome palette!
       const isShoreTile =
         tileAt(heroTx, heroTy - 1) !== 6 ||
         tileAt(heroTx, heroTy + 1) !== 6 ||
         tileAt(heroTx - 1, heroTy) !== 6 ||
         tileAt(heroTx + 1, heroTy) !== 6;
-      const waterCover = isShoreTile ? k.rgb(86, 149, 191) : k.rgb(44, 96, 140);
+      const waterCover = isShoreTile ? k.rgb(...paletteRgb.waterShallow) : k.rgb(...paletteRgb.waterDeep);
       const foamShift = Math.floor(playerState.elapsedTime * 5) % 2;
       k.drawRect({
         pos: k.vec2(pxPos - 9, pyPos + 1),
@@ -4007,8 +4112,8 @@ async function boot() {
         pos: k.vec2(pxPos + 1 - foamShift, pyPos + 1),
         width: 7,
         height: 1,
-        color: k.rgb(214, 242, 255),
-        opacity: 0.8,
+        color: k.rgb(...paletteRgb.waterShimmer),
+        opacity: 0.82,
       });
     }
 
@@ -4055,14 +4160,13 @@ async function boot() {
           opacity: 0.58,
         });
       }
-      // Orbiting golden dizzy stars above Liam's head
+      // Orbiting 2x HD pixel golden dizzy stars above Liam's head
       const starAngle = playerState.elapsedTime * 9;
       for (let i = 0; i < 3; i++) {
         const a = starAngle + (i * Math.PI * 2) / 3;
-        const sx = Math.round(pxPos - 2 + Math.cos(a) * 9);
-        const sy = Math.round(pyPos - 27 - hopOffset + Math.sin(a) * 3);
-        k.drawRect({ pos: k.vec2(sx, sy), width: 3, height: 3, color: k.rgb(255, 224, 72) });
-        k.drawRect({ pos: k.vec2(sx + 1, sy + 1), width: 1, height: 1, color: k.rgb(255, 255, 255) });
+        const sx = Math.round(pxPos - 3.5 + Math.cos(a) * 9);
+        const sy = Math.round(pyPos - 29 - hopOffset + Math.sin(a) * 3);
+        k.drawSprite("fx_dizzy_star", sx, sy, 0.96, Math.round(a * 57));
       }
     }
 
@@ -4411,21 +4515,23 @@ async function boot() {
         if (tileId === 9) {
           const spr = pattern === 2 ? "dirt_pebble" : pattern % 2 === 0 ? "dirt_0" : "dirt_1";
           blitAtlasToCtx(ctx, spr, lx, ly);
+          const fringeCss = rgbCss(paletteRgb.grassMid);
+          const fringeDarkCss = rgbCss(paletteRgb.grassDark);
           if (isGreenGround(n)) {
-            fillRectHD(ctx, lx, ly, 16, 1, "rgb(186,118,38)");
-            fillRectHD(ctx, lx + (tx % 2) * 3, ly + 1, 6, 1, "rgb(186,118,38)", 0.75);
+            fillRectHD(ctx, lx, ly, 16, 1, fringeCss);
+            fillRectHD(ctx, lx + (tx % 2) * 3, ly + 1, 6, 1, fringeCss, 0.75);
           }
           if (isGreenGround(s)) {
-            fillRectHD(ctx, lx, ly + 15, 16, 1, "rgb(186,118,38)");
-            fillRectHD(ctx, lx + ((tx + 1) % 2) * 4, ly + 14, 5, 1, "rgb(122,68,28)", 0.55);
+            fillRectHD(ctx, lx, ly + 15, 16, 1, fringeCss);
+            fillRectHD(ctx, lx + ((tx + 1) % 2) * 4, ly + 14, 5, 1, fringeDarkCss, 0.55);
           }
           if (isGreenGround(w)) {
-            fillRectHD(ctx, lx, ly, 1, 16, "rgb(186,118,38)");
-            fillRectHD(ctx, lx + 1, ly + (ty % 2) * 4, 1, 6, "rgb(186,118,38)", 0.75);
+            fillRectHD(ctx, lx, ly, 1, 16, fringeCss);
+            fillRectHD(ctx, lx + 1, ly + (ty % 2) * 4, 1, 6, fringeCss, 0.75);
           }
           if (isGreenGround(e)) {
-            fillRectHD(ctx, lx + 15, ly, 1, 16, "rgb(186,118,38)");
-            fillRectHD(ctx, lx + 14, ly + ((ty + 1) % 2) * 4, 1, 6, "rgb(122,68,28)", 0.55);
+            fillRectHD(ctx, lx + 15, ly, 1, 16, fringeCss);
+            fillRectHD(ctx, lx + 14, ly + ((ty + 1) % 2) * 4, 1, 6, fringeDarkCss, 0.55);
           }
           continue;
         }
@@ -4433,14 +4539,16 @@ async function boot() {
         if (tileId === 10) {
           const spr = pattern === 3 ? "sand_shell" : pattern % 2 === 0 ? "sand_0" : "sand_1";
           blitAtlasToCtx(ctx, spr, lx, ly);
-          if (n === 6) fillRectHD(ctx, lx, ly, 16, 2, "rgb(181,145,83)", 0.8);
-          if (s === 6) fillRectHD(ctx, lx, ly + 14, 16, 2, "rgb(181,145,83)", 0.8);
-          if (w === 6) fillRectHD(ctx, lx, ly, 2, 16, "rgb(181,145,83)", 0.8);
-          if (e === 6) fillRectHD(ctx, lx + 14, ly, 2, 16, "rgb(181,145,83)", 0.8);
-          if (isGreenGround(n)) fillRectHD(ctx, lx, ly, 16, 1, "rgb(194,126,42)", 0.7);
-          if (isGreenGround(s)) fillRectHD(ctx, lx, ly + 15, 16, 1, "rgb(194,126,42)", 0.7);
-          if (isGreenGround(w)) fillRectHD(ctx, lx, ly, 1, 16, "rgb(194,126,42)", 0.7);
-          if (isGreenGround(e)) fillRectHD(ctx, lx + 15, ly, 1, 16, "rgb(194,126,42)", 0.7);
+          const wetSandCss = rgbCss(paletteRgb.sandWet);
+          const grassEdgeCss = rgbCss(paletteRgb.grassMid);
+          if (n === 6) fillRectHD(ctx, lx, ly, 16, 2, wetSandCss, 0.8);
+          if (s === 6) fillRectHD(ctx, lx, ly + 14, 16, 2, wetSandCss, 0.8);
+          if (w === 6) fillRectHD(ctx, lx, ly, 2, 16, wetSandCss, 0.8);
+          if (e === 6) fillRectHD(ctx, lx + 14, ly, 2, 16, wetSandCss, 0.8);
+          if (isGreenGround(n)) fillRectHD(ctx, lx, ly, 16, 1, grassEdgeCss, 0.7);
+          if (isGreenGround(s)) fillRectHD(ctx, lx, ly + 15, 16, 1, grassEdgeCss, 0.7);
+          if (isGreenGround(w)) fillRectHD(ctx, lx, ly, 1, 16, grassEdgeCss, 0.7);
+          if (isGreenGround(e)) fillRectHD(ctx, lx + 15, ly, 1, 16, grassEdgeCss, 0.7);
           continue;
         }
 
@@ -4463,41 +4571,46 @@ async function boot() {
         if (tileId === 1) {
           blitAtlasToCtx(ctx, (tx + ty) % 2 === 0 ? "sidewalk_0" : "sidewalk_1", lx, ly);
           const isEarth = (id) => id === 9 || id === 10;
+          const curbTopCss = rgbCss(paletteRgb.sidewalkCurbTop);
+          const curbFaceCss = rgbCss(paletteRgb.sidewalkCurbFace);
+          const curbOutCss = rgbCss(paletteRgb.sidewalkCurbShadow);
+          const lawnTrimCss = rgbCss(paletteRgb.grassDark);
+          const earthTrimCss = rgbCss(paletteRgb.dirtMid);
           if (!useVectorRoads && isRoadTile(s)) {
-            fillRectHD(ctx, lx, ly + 13, 16, 1, "rgb(223,208,200)");
-            fillRectHD(ctx, lx, ly + 14, 16, 1, "rgb(107,89,91)");
-            fillRectHD(ctx, lx, ly + 15, 16, 1, "rgb(66,52,54)");
+            fillRectHD(ctx, lx, ly + 13, 16, 1, curbTopCss);
+            fillRectHD(ctx, lx, ly + 14, 16, 1, curbFaceCss);
+            fillRectHD(ctx, lx, ly + 15, 16, 1, curbOutCss);
           } else if (isGreenGround(s)) {
-            fillRectHD(ctx, lx, ly + 15, 16, 1, "rgb(148,82,26)", 0.45);
+            fillRectHD(ctx, lx, ly + 15, 16, 1, lawnTrimCss, 0.45);
           } else if (isEarth(s)) {
-            fillRectHD(ctx, lx, ly + 15, 16, 1, "rgb(142,108,72)", 0.4);
+            fillRectHD(ctx, lx, ly + 15, 16, 1, earthTrimCss, 0.4);
           }
           if (!useVectorRoads && isRoadTile(n)) {
-            fillRectHD(ctx, lx, ly, 16, 1, "rgb(66,52,54)");
-            fillRectHD(ctx, lx, ly + 1, 16, 1, "rgb(107,89,91)");
-            fillRectHD(ctx, lx, ly + 2, 16, 1, "rgb(223,208,200)");
+            fillRectHD(ctx, lx, ly, 16, 1, curbOutCss);
+            fillRectHD(ctx, lx, ly + 1, 16, 1, curbFaceCss);
+            fillRectHD(ctx, lx, ly + 2, 16, 1, curbTopCss);
           } else if (isGreenGround(n)) {
-            fillRectHD(ctx, lx, ly, 16, 1, "rgb(148,82,26)", 0.45);
+            fillRectHD(ctx, lx, ly, 16, 1, lawnTrimCss, 0.45);
           } else if (isEarth(n)) {
-            fillRectHD(ctx, lx, ly, 16, 1, "rgb(142,108,72)", 0.4);
+            fillRectHD(ctx, lx, ly, 16, 1, earthTrimCss, 0.4);
           }
           if (!useVectorRoads && isRoadTile(e)) {
-            fillRectHD(ctx, lx + 13, ly, 1, 16, "rgb(223,208,200)");
-            fillRectHD(ctx, lx + 14, ly, 1, 16, "rgb(107,89,91)");
-            fillRectHD(ctx, lx + 15, ly, 1, 16, "rgb(66,52,54)");
+            fillRectHD(ctx, lx + 13, ly, 1, 16, curbTopCss);
+            fillRectHD(ctx, lx + 14, ly, 1, 16, curbFaceCss);
+            fillRectHD(ctx, lx + 15, ly, 1, 16, curbOutCss);
           } else if (isGreenGround(e)) {
-            fillRectHD(ctx, lx + 15, ly, 1, 16, "rgb(148,82,26)", 0.45);
+            fillRectHD(ctx, lx + 15, ly, 1, 16, lawnTrimCss, 0.45);
           } else if (isEarth(e)) {
-            fillRectHD(ctx, lx + 15, ly, 1, 16, "rgb(142,108,72)", 0.4);
+            fillRectHD(ctx, lx + 15, ly, 1, 16, earthTrimCss, 0.4);
           }
           if (!useVectorRoads && isRoadTile(w)) {
-            fillRectHD(ctx, lx, ly, 1, 16, "rgb(66,52,54)");
-            fillRectHD(ctx, lx + 1, ly, 1, 16, "rgb(107,89,91)");
-            fillRectHD(ctx, lx + 2, ly, 1, 16, "rgb(223,208,200)");
+            fillRectHD(ctx, lx, ly, 1, 16, curbOutCss);
+            fillRectHD(ctx, lx + 1, ly, 1, 16, curbFaceCss);
+            fillRectHD(ctx, lx + 2, ly, 1, 16, curbTopCss);
           } else if (isGreenGround(w)) {
-            fillRectHD(ctx, lx, ly, 1, 16, "rgb(148,82,26)", 0.45);
+            fillRectHD(ctx, lx, ly, 1, 16, lawnTrimCss, 0.45);
           } else if (isEarth(w)) {
-            fillRectHD(ctx, lx, ly, 1, 16, "rgb(142,108,72)", 0.4);
+            fillRectHD(ctx, lx, ly, 1, 16, earthTrimCss, 0.4);
           }
           if (!useVectorRoads) {
             // Smooth curved inner sidewalk fillets wherever roads bend cleanly around this sidewalk corner!
@@ -4677,6 +4790,8 @@ async function boot() {
     }
 
     const animFrame = Math.floor(playerState.elapsedTime * 2) % 2;
+    const waterFrame = Math.floor(playerState.elapsedTime * 2.8) % 4;
+    const tSecNow = playerState.elapsedTime;
 
     const isHardDraw = questSystem.state.navMode === "hard";
     const cullHalfW = isHardDraw ? Math.ceil(Math.hypot(VIEW_W / 2, VIEW_H / 2)) + tileSize * 2 : VIEW_W / 2 + tileSize * 2;
@@ -4699,7 +4814,9 @@ async function boot() {
         for (let i = 0; i < animList.length; i++) {
           const at = animList[i];
           if (at.tx < startX || at.tx > endX || at.ty < startY || at.ty > endY) continue;
-          if (at.tileId === 6 || animFrame === 1) {
+          if (at.tileId === 6) {
+            drawGroundTile(at.tx, at.ty, at.tileId, waterFrame);
+          } else if (animFrame === 1) {
             drawGroundTile(at.tx, at.ty, at.tileId, animFrame);
           }
         }
@@ -4779,9 +4896,32 @@ async function boot() {
         const baked = getBakedHouse(b);
         const drawX = minX * tileSize + baked.offsetX;
         const drawY = minY * tileSize + baked.offsetY;
+        const bKind = b.visualKind || b.kind || "house";
+        const hasCozyChimney =
+          allowChimneySmoke &&
+          (bKind === "house" || bKind === "duplex") &&
+          (((minX * 7 + minY * 13) >>> 0) % 3 === 0 || b.isHomeBase);
+        const sprW = baked.canvas.width * (baked.canvas.__pixelScale || 0.5);
+        const chimneyX = drawX + Math.round(sprW * 0.66);
+        const chimneyY = drawY + 3;
         drawables.push({
           sortY: (maxY + 1) * tileSize,
-          draw: () => k.drawCanvas(`house_${b.id}_v${baked.version}`, baked.canvas, drawX, drawY),
+          draw: () => {
+            k.drawCanvas(`house_${b.id}_v${baked.version}`, baked.canvas, drawX, drawY);
+            if (hasCozyChimney) {
+              const seedPhase = ((minX * 19 + minY * 31) % 100) / 100;
+              for (let pIdx = 0; pIdx < 2; pIdx++) {
+                const prog = (tSecNow * 0.34 + seedPhase + pIdx * 0.5) % 1;
+                const smSpr = prog < 0.35 ? "fx_smoke_0" : prog < 0.7 ? "fx_smoke_1" : "fx_smoke_2";
+                const sx = Math.round(chimneyX + prog * 7 + Math.sin(prog * 6 + minX) * 1.5 - 4);
+                const sy = Math.round(chimneyY - prog * 18 - 4);
+                const alpha = Math.sin(prog * Math.PI) * 0.65;
+                if (alpha > 0.05) {
+                  k.drawSprite(smSpr, sx, sy, alpha);
+                }
+              }
+            }
+          },
         });
       }
     }
@@ -4793,7 +4933,8 @@ async function boot() {
         if (tKind === 1) {
           const jx = ((tx * 13 + ty * 7) % 5) - 2;
           const jy = ((tx * 5 + ty * 11) % 3) - 1;
-          const pxPos = tx * tileSize - 4 + jx;
+          const breezeSway = Math.sin(tSecNow * 1.65 + tx * 0.55 + ty * 0.35) > 0.72 ? 1 : 0;
+          const pxPos = tx * tileSize - 4 + jx + breezeSway;
           const pyPos = ty * tileSize - 11 + jy;
           const footX = tx * tileSize + 8 + jx;
           const footY = (ty + 1) * tileSize + jy;
@@ -4805,7 +4946,8 @@ async function boot() {
         } else if (tKind === 2) {
           const jx = ((tx * 11 + ty * 17) % 5) - 2;
           const jy = ((tx * 7 + ty * 3) % 3) - 1;
-          const pxPos = tx * tileSize - 3 + jx;
+          const breezeSway = Math.sin(tSecNow * 1.5 + tx * 0.45 + ty * 0.4) > 0.78 ? 1 : 0;
+          const pxPos = tx * tileSize - 3 + jx + breezeSway;
           const pyPos = ty * tileSize - 13 + jy;
           const footX = tx * tileSize + 8 + jx;
           const footY = (ty + 1) * tileSize + jy;
@@ -4828,15 +4970,19 @@ async function boot() {
       });
     }
 
-    // Standing park athletic props (basketball hoops, soccer goals, baseball backstops, swing sets & slides)
+    // Standing 2x HD park athletic props (basketball hoops, soccer goals, baseball backstops, animated swing sets & slides)
     for (const prop of propIndices.parkProps.query(startX - 2, startY - 2, endX + 2, endY + 2)) {
       const pxPos = prop.tx * tileSize + (prop.offsetX || 0);
       const pyPos = prop.ty * tileSize + (prop.offsetY || 0);
       const footX = prop.tx * tileSize + 8;
       const footY = prop.ty * tileSize + (prop.sortYOffset ?? tileSize);
+      const propSpr =
+        prop.sprite === "swing_set" && atlas.swing_set_0
+          ? `swing_set_${Math.floor(tSecNow * 2.6 + prop.tx + prop.ty) % 4}`
+          : prop.sprite;
       drawables.push({
         sortY: depthOf(footX, footY),
-        draw: () => k.drawSprite(prop.sprite, pxPos, pyPos, 1, bbAngle, footX, footY),
+        draw: () => k.drawSprite(propSpr, pxPos, pyPos, 1, bbAngle, footX, footY),
       });
     }
 
@@ -4888,9 +5034,10 @@ async function boot() {
       const ry = reed.ty * tileSize - 1;
       const footX = rx + 6;
       const footY = (reed.ty + 1) * tileSize;
+      const reedSpr = atlas.shore_reed_0 ? `shore_reed_${Math.floor(tSec * 2.2 + reed.tx + reed.ty) % 2}` : "shore_reed";
       drawables.push({
         sortY: depthOf(footX, footY),
-        draw: () => k.drawSprite("shore_reed", rx, ry, 1, bbAngle, footX, footY),
+        draw: () => k.drawSprite(reedSpr, rx, ry, 1, bbAngle, footX, footY),
       });
     }
 
@@ -4929,15 +5076,18 @@ async function boot() {
       });
     }
 
-    // Vintage Curved-Arm Glowing Street Lamps casting warm golden lantern pools
+    // Vintage Curved-Arm Glowing Street Lamps casting gently pulsing warm golden lantern pools
     for (const lamp of propIndices.lamps.query(startX - 2, startY - 2, endX + 2, endY + 2)) {
       const lx = lamp.tx * tileSize + 3;
       const ly = lamp.ty * tileSize - 10;
       const footX = lamp.tx * tileSize + 8;
       const footY = lamp.ty * tileSize + 14;
+      const lampSpr = atlas.street_lamp_0
+        ? `street_lamp_${Math.floor(tSec * 3.0 + lamp.tx * 3 + lamp.ty) % 2}`
+        : "street_lamp";
       drawables.push({
         sortY: depthOf(footX, footY),
-        draw: () => k.drawSprite("street_lamp", lx, ly, 1, bbAngle, footX, footY),
+        draw: () => k.drawSprite(lampSpr, lx, ly, 1, bbAngle, footX, footY),
       });
     }
 
@@ -5032,11 +5182,31 @@ async function boot() {
             ? 0.74
             : 0.54;
       const drawX = Math.round(v.x - halfW);
-      const drawY = Math.round(v.y - sprH * anchorFracY);
+      const engineBob =
+        v.kind !== "bike" && (v.speed || 0) > 6 && Math.floor(tSec * 12 + (v.variant || 0) * 3) % 4 === 0
+          ? -1
+          : 0;
+      const drawY = Math.round(v.y - sprH * anchorFracY + engineBob);
       const vRot = v.rotDeg || 0;
       drawables.push({
         sortY: depthOf(v.x, v.y + 4),
         draw: () => {
+          // Crisp 2x HD headlight beams & soft red taillight glints on moving cars & trucks!
+          if (v.kind !== "bike") {
+            if (v.dir === "e") {
+              k.drawSprite("fx_headlight_e", drawX + sprW - 2, drawY + Math.round(sprH * 0.42), 0.72, vRot, v.x, v.y);
+              k.drawSprite("fx_taillight", drawX - 2, drawY + Math.round(sprH * 0.52), 0.68, vRot, v.x, v.y);
+            } else if (v.dir === "w") {
+              k.drawSprite("fx_headlight_w", drawX - 15, drawY + Math.round(sprH * 0.42), 0.72, vRot, v.x, v.y);
+              k.drawSprite("fx_taillight", drawX + sprW - 4, drawY + Math.round(sprH * 0.52), 0.68, vRot, v.x, v.y);
+            } else if (v.dir === "s") {
+              k.drawSprite("fx_headlight_s", Math.round(v.x - 7), drawY + sprH - 2, 0.7, vRot, v.x, v.y);
+            } else if (v.dir === "n") {
+              k.drawSprite("fx_headlight_n", Math.round(v.x - 7), drawY - 13, 0.7, vRot, v.x, v.y);
+              k.drawSprite("fx_taillight", Math.round(v.x - 5), drawY + sprH - 5, 0.64, vRot, v.x, v.y);
+              k.drawSprite("fx_taillight", Math.round(v.x + 1), drawY + sprH - 5, 0.64, vRot, v.x, v.y);
+            }
+          }
           k.drawSprite(spr, drawX, drawY, 1, vRot, v.x, v.y);
           if (v.kind === "bike" && v.bubbleTimer > 0) {
             const bKey = `bubble_biker_${v.chantIndex % 5}`;
@@ -5825,6 +5995,9 @@ async function boot() {
             color: i < 2 ? k.rgb(236, 254, 255) : k.rgb(42, 220, 255),
             opacity: Math.max(0.14, 1 - i * 0.11),
           });
+          if (i % 2 === 0) {
+            k.drawSprite("fx_sparkle_cyan", txP - 3.5, tyP - 3.5, Math.max(0.2, 1 - i * 0.12));
+          }
         }
       } else {
         const isOut = bt.phase === "out";
@@ -5836,13 +6009,12 @@ async function boot() {
         // 1. Ancient glowing circular 2x HD Sheikah ground sigil ring
         k.drawSprite("fx_sheikah_ring", anchorX - 24, anchorY - 11, Math.max(0.14, intensity * 0.94));
 
-        // Orbiting ancient Sheikah diamond rune sigils around the circle
+        // Orbiting 2x HD ancient Sheikah diamond rune sigils around the circle
         for (const r of bt.runes) {
           const rot = tSec * 3.4 + r.phase;
           const rx = Math.round(anchorX + Math.cos(rot) * (15 + ringExpand * 9));
           const ry = Math.round(anchorY + 2 + Math.sin(rot) * (7 + ringExpand * 4));
-          k.drawRect({ pos: k.vec2(rx - 2, ry - 2), width: 4, height: 4, color: k.rgb(42, 220, 255), opacity: intensity * 0.9 });
-          k.drawRect({ pos: k.vec2(rx - 1, ry - 1), width: 2, height: 2, color: k.rgb(240, 254, 255), opacity: intensity });
+          k.drawSprite("fx_sheikah_rune", rx - 3.5, ry - 3.5, Math.min(1, intensity * 0.96));
         }
 
         // 2. Skyward glowing Sheikah cyan energy beam column
@@ -5922,12 +6094,41 @@ async function boot() {
       }
     }
 
-    // Gentle golden-hour drifting autumn maple leaves floating lazily across the outdoor breeze!
+    // Fluttering 2x HD park butterflies & twinkling golden-hour fireflies!
+    for (const ac of ambientAirCritters) {
+      const cxP = Math.round(cam.x + ac.ox);
+      const cyP = Math.round(cam.y + ac.oy);
+      if (ac.kind === "butterfly") {
+        const bfFrame = Math.floor(tSec * 8 + ac.phase) % 2;
+        k.drawSprite(`fx_butterfly_${bfFrame}`, cxP, cyP, 0.9);
+      } else {
+        const ffPulse = 0.35 + 0.65 * Math.abs(Math.sin(tSec * 3.2 + ac.phase));
+        const ffFrame = ffPulse > 0.65 ? 0 : 1;
+        k.drawSprite(`fx_firefly_${ffFrame}`, cxP, cyP, ffPulse * 0.9);
+      }
+    }
+
+    // Gentle biome-matched drifting leaves / petals / snow floating lazily across the outdoor breeze!
     for (const al of ambientLeaves) {
       const lx = Math.round(cam.x + al.ox);
       const ly = Math.round(cam.y + al.oy);
       const rot = Math.round(Math.sin(tSec * 2.5 + al.phase) * 35);
-      k.drawSprite(al.sprite, lx, ly, 0.78, rot);
+      k.drawSprite(al.sprite, lx, ly, isSnowClimate ? 0.88 : 0.78, rot);
+    }
+
+    // Overhead flapping neighborhood songbirds / coastal gulls with subtle distant ground shadows!
+    for (const ab of ambientBirds) {
+      const bxP = Math.round(cam.x + ab.ox);
+      const byP = Math.round(cam.y + ab.oy);
+      const birdFrame = Math.floor(tSec * ab.flapRate + ab.phase) % 2;
+      k.drawRect({
+        pos: k.vec2(bxP + 6, byP + 16),
+        width: 5,
+        height: 2,
+        color: k.rgb(20, 26, 32),
+        opacity: 0.16,
+      });
+      k.drawSprite(`fx_bird_${birdFrame}`, bxP, byP, 0.92);
     }
 
     // Gleaming 2x HD gilded compass destination pointer — ONLY active in GPS Assist mode!

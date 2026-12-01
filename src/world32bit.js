@@ -940,25 +940,36 @@ export function upgradeAtlasTo32Bit(sprites, P, biomeConfig = null) {
     sprites.highway_median_v = canvas;
   }
 
-  // Golden-Hour Shimmering Water (warm amber sun sparkles on deep blue water!)
-  for (let f = 0; f < 2; f++) {
+  // Golden-Hour / Biome Shimmering Water — smooth 4-frame flowing waves + sparkling sun glints!
+  for (let f = 0; f < 4; f++) {
     const off = f * 4;
+    const sparkShift = (f * 7) % 24;
     for (const [key, baseC, midC, hiC, sparkC] of [
-      [`water_deep_${f}`, P.waterDeep, P.waterMid, "#5a91bd", "#ffdf9e"],
-      [`water_${f}`, P.waterBase || P.waterMid, P.waterMid, P.waterLight, "#ffecc2"],
-      [`water_shallow_${f}`, P.waterShallow, P.waterShallowLight, "#b8dfeb", "#fff7db"],
+      [`water_deep_${f}`, P.waterDeep, P.waterMid, P.waterLight || "#5a91bd", P.waterShimmer || "#ffdf9e"],
+      [`water_${f}`, P.waterBase || P.waterMid, P.waterMid, P.waterLight, P.waterShimmer || "#ffecc2"],
+      [`water_shallow_${f}`, P.waterShallow, P.waterShallowLight, "#c4e8f5", P.waterShimmer || "#fff7db"],
     ]) {
       const { canvas, ctx } = makeHdCanvas(32, 32);
       px(ctx, 0, 0, 32, 32, baseC);
-      for (let wy = 4; wy < 30; wy += 8) {
+      // Soft undulating current bands (4-phase horizontal drift so water flows seamlessly)
+      for (let wy = 3; wy < 30; wy += 7) {
+        const waveBob = ((wy + f) & 1) === 0 ? 0 : 1;
         const sx = (wy * 3 + off) % 24;
-        px(ctx, sx, wy, 9, 2, midC);
-        px(ctx, sx + 1, wy, 6, 1, hiC);
-        px(ctx, sx + 2, wy, 2, 1, sparkC);
-        const sx2 = (sx + 16) % 26;
-        px(ctx, sx2, wy + 4, 7, 2, midC);
-        px(ctx, sx2 + 1, wy + 4, 4, 1, hiC);
+        px(ctx, sx, wy + waveBob, 10, 2, midC);
+        px(ctx, sx + 1, wy + waveBob, 6, 1, hiC);
+        if (((wy + f) % 3) === 0) {
+          px(ctx, sx + 2, wy + waveBob, 2, 1, sparkC);
+        }
+        const sx2 = (sx + 16) % 25;
+        px(ctx, sx2, wy + 3, 7, 2, midC);
+        px(ctx, sx2 + 1, wy + 3, 4, 1, hiC);
       }
+      // Crisp twinkling sun glint star that shifts gently across the 4 frames
+      const gx = 3 + sparkShift;
+      const gy = 5 + ((f * 9) % 20);
+      px(ctx, gx, gy, 3, 1, sparkC);
+      px(ctx, gx + 1, gy - 1, 1, 3, sparkC);
+      px(ctx, gx + 1, gy, 1, 1, "#ffffff");
       sprites[key] = canvas;
     }
   }
@@ -1370,13 +1381,14 @@ export function upgradeAtlasTo32Bit(sprites, P, biomeConfig = null) {
     sprites.garden_shrub = canvas;
   }
 
-  // Vintage Curved-Arm Street Lamp with Warm Golden Lantern Glow!
-  {
+  // Vintage Curved-Arm Street Lamp — 2-frame warm flickering golden lantern halo & ground pool!
+  for (let f = 0; f < 2; f++) {
     const { canvas, ctx } = makeHdCanvas(34, 54);
     const O = "#1d1a21";
+    const glowScale = f === 0 ? 1 : 1.08;
     // Soft warm golden light pool on ground beneath lantern
-    pxEllipse(ctx, 24, 46, 9, 4.5, "rgba(255, 198, 86, 0.22)");
-    pxEllipse(ctx, 24, 46, 5, 2.5, "rgba(255, 228, 138, 0.22)");
+    pxEllipse(ctx, 24, 46, 9 * glowScale, 4.5 * glowScale, f === 0 ? "rgba(255, 198, 86, 0.20)" : "rgba(255, 208, 96, 0.28)");
+    pxEllipse(ctx, 24, 46, 5 * glowScale, 2.5 * glowScale, f === 0 ? "rgba(255, 228, 138, 0.22)" : "rgba(255, 236, 158, 0.32)");
     ditherShadowEllipse(ctx, 10, 48, 5, 2);
     // Cast-iron fluted pole + pedestal base
     px(ctx, 7, 44, 6, 6, O);
@@ -1389,16 +1401,24 @@ export function upgradeAtlasTo32Bit(sprites, P, biomeConfig = null) {
     px(ctx, 10, 7, 13, 1, "#9a98a8");
     px(ctx, 22, 7, 3, 5, O);
     // Glowing golden lantern halo + lamp housing!
-    pxEllipse(ctx, 23, 16, 9, 8, "rgba(255, 190, 74, 0.26)");
-    pxEllipse(ctx, 23, 16, 5.5, 5, "rgba(255, 226, 128, 0.36)");
+    pxEllipse(ctx, 23, 16, 9.2 * glowScale, 8.2 * glowScale, f === 0 ? "rgba(255, 190, 74, 0.24)" : "rgba(255, 204, 88, 0.34)");
+    pxEllipse(ctx, 23, 16, 5.5 * glowScale, 5 * glowScale, f === 0 ? "rgba(255, 226, 128, 0.34)" : "rgba(255, 240, 152, 0.44)");
     px(ctx, 20, 11, 7, 8, O);
-    px(ctx, 21, 12, 5, 6, "#ffcf54");
+    px(ctx, 21, 12, 5, 6, f === 0 ? "#ffcf54" : "#ffd966");
     px(ctx, 22, 13, 3, 4, "#fff6c2");
     px(ctx, 23, 14, 1, 2, "#ffffff");
+    // Tiny floating warm moth / light speck around lamp on frame 1
+    if (f === 1) {
+      px(ctx, 17, 14, 1, 1, "#fff8cf");
+      px(ctx, 29, 19, 1, 1, "#ffe48a");
+    } else {
+      px(ctx, 18, 17, 1, 1, "#ffe48a");
+    }
     px(ctx, 19, 11, 9, 2, O);
     px(ctx, 20, 11, 7, 1, "#575563");
-    sprites.street_lamp = canvas;
+    sprites[`street_lamp_${f}`] = canvas;
   }
+  sprites.street_lamp = sprites.street_lamp_0;
 
   // =========================================================================
   // 5. 32-BIT STREET SIGNS, LANDMARK SIGNPOSTS, HYDRANTS, BENCHES, CARS & CHESTS
@@ -1620,19 +1640,314 @@ export function upgradeAtlasTo32Bit(sprites, P, biomeConfig = null) {
     sprites[open ? "chest_open" : "chest_closed"] = canvas;
   }
 
-  {
+  // 2-Frame Gentle Breeze-Swaying 2x HD Shore Cattail Reeds
+  for (let f = 0; f < 2; f++) {
     const { canvas, ctx } = makeHdCanvas(24, 32);
-    px(ctx, 6, 12, 2, 18, "#4c6b2c");
-    px(ctx, 11, 8, 2, 22, "#6a8a38");
-    px(ctx, 16, 14, 2, 16, "#4c6b2c");
-    px(ctx, 3, 16, 3, 2, "#8eb048");
-    px(ctx, 17, 18, 4, 2, "#8eb048");
-    px(ctx, 10, 6, 4, 7, "#3b2012");
-    px(ctx, 11, 7, 2, 5, "#78462a");
-    px(ctx, 11, 7, 1, 3, "#a86a42");
-    px(ctx, 5, 11, 4, 6, "#3b2012");
-    px(ctx, 6, 12, 2, 4, "#78462a");
-    sprites.shore_reed = canvas;
+    const sway = f === 0 ? 0 : 1;
+    // Soft waterline base shadow
+    ditherShadowEllipse(ctx, 12, 29, 7, 2);
+    // Swaying reed stalks (base anchored, tops bend gently in the breeze!)
+    px(ctx, 6, 20, 2, 10, "#4c6b2c");
+    px(ctx, 6 + sway, 12, 2, 9, "#5d7e34");
+    px(ctx, 11, 19, 2, 11, "#5a7a30");
+    px(ctx, 11 + sway, 8, 2, 12, "#6a8a38");
+    px(ctx, 16, 21, 2, 9, "#4c6b2c");
+    px(ctx, 16 + sway, 14, 2, 8, "#5d7e34");
+    // Side blade accents
+    px(ctx, 3 + sway, 16, 3, 2, "#8eb048");
+    px(ctx, 17 + sway, 18, 4, 2, "#8eb048");
+    px(ctx, 13 + sway, 14, 3, 1, "#a6c758");
+    // Plump velvet cattail heads
+    px(ctx, 10 + sway, 6, 4, 7, "#3b2012");
+    px(ctx, 11 + sway, 7, 2, 5, "#78462a");
+    px(ctx, 11 + sway, 7, 1, 3, "#a86a42");
+    px(ctx, 5 + sway, 11, 4, 6, "#3b2012");
+    px(ctx, 6 + sway, 12, 2, 4, "#78462a");
+    px(ctx, 6 + sway, 12, 1, 2, "#a86a42");
+    sprites[`shore_reed_${f}`] = canvas;
+  }
+  sprites.shore_reed = sprites.shore_reed_0;
+
+  // =========================================================================
+  // 5b. 2x HD 32-BIT PARK ATHLETIC & PLAYGROUND PROPS (Hoops, Goals, Nets, Animated Swings & Slide!)
+  // =========================================================================
+  // Left & Right Basketball Hoops (32x52 native -> 16x26 logical)
+  for (const side of ["left", "right"]) {
+    const { canvas, ctx } = makeHdCanvas(32, 52);
+    const O = "#1d2228";
+    const isLeft = side === "left";
+    const poleX = isLeft ? 4 : 24;
+    const armX = isLeft ? 8 : 10;
+    const boardX = isLeft ? 14 : 12;
+    const rimX = isLeft ? 20 : 4;
+    ditherShadowEllipse(ctx, poleX + 2, 48, 6, 2.5);
+    // Steel stanchion post with cylindrical highlight + anchor flange
+    px(ctx, poleX - 2, 44, 8, 5, O);
+    px(ctx, poleX - 1, 45, 6, 3, "#5a6473");
+    px(ctx, poleX - 1, 8, 6, 38, O);
+    px(ctx, poleX, 9, 4, 36, "#7c8899");
+    px(ctx, poleX, 9, 2, 36, "#c2ccd9");
+    px(ctx, poleX, 9, 1, 36, "#edf2f7");
+    // Angled gooseneck arm
+    px(ctx, armX - 1, 9, 11, 5, O);
+    px(ctx, armX, 10, 9, 3, "#9aa6b8");
+    px(ctx, armX, 10, 9, 1, "#dce4ee");
+    // Tempered-glass / painted white backboard with red target box
+    px(ctx, boardX - 1, 2, 7, 22, O);
+    px(ctx, boardX, 3, 5, 20, "#dce8f2");
+    px(ctx, boardX + 1, 4, 3, 18, "#f7fbff");
+    px(ctx, boardX + 1, 10, 3, 6, "#d93b36");
+    px(ctx, boardX + 2, 11, 1, 4, "#ffffff");
+    // Bright powder-coated orange rim + diamond-weave white net
+    px(ctx, rimX - 1, 16, 10, 4, O);
+    px(ctx, rimX, 17, 8, 2, "#f26b26");
+    px(ctx, rimX, 17, 8, 1, "#ffa15c");
+    for (let ny = 20; ny < 28; ny += 2) {
+      const inset = Math.floor((ny - 20) / 4);
+      for (let nx = rimX + inset; nx <= rimX + 7 - inset; nx += 2) {
+        const shift = ((ny - 20) / 2) % 2;
+        px(ctx, nx + shift, ny, 1, 2, "#f4f8fc");
+        px(ctx, nx + (1 - shift), ny + 1, 1, 1, "#c4d0de");
+      }
+    }
+    sprites[`hoop_${side}`] = canvas;
+  }
+
+  // Front-Facing Half-Court Basketball Hoop (44x52 native -> 22x26 logical)
+  {
+    const { canvas, ctx } = makeHdCanvas(44, 52);
+    const O = "#1d2228";
+    ditherShadowEllipse(ctx, 22, 47, 9, 3);
+    px(ctx, 18, 43, 8, 5, O);
+    px(ctx, 19, 44, 6, 3, "#5a6473");
+    px(ctx, 19, 20, 6, 25, O);
+    px(ctx, 20, 21, 4, 23, "#8894a6");
+    px(ctx, 20, 21, 2, 23, "#d5dde8");
+    // Wide glass backboard with crisp sky specular & red shooter's square
+    px(ctx, 4, 2, 36, 24, O);
+    px(ctx, 5, 3, 34, 22, "#f5f8fc");
+    px(ctx, 7, 5, 30, 18, "#d4e7f5");
+    px(ctx, 8, 6, 10, 4, "#ffffff");
+    px(ctx, 16, 12, 12, 10, "#d93b36");
+    px(ctx, 18, 14, 8, 6, "#eaf4fc");
+    // Orange rim + woven tapered net
+    px(ctx, 16, 21, 12, 4, O);
+    px(ctx, 17, 22, 10, 2, "#f26b26");
+    px(ctx, 17, 22, 10, 1, "#ffa15c");
+    for (let ny = 25; ny < 33; ny += 2) {
+      const inset = Math.floor((ny - 25) / 4);
+      for (let nx = 17 + inset; nx <= 26 - inset; nx += 2) {
+        const shift = ((ny - 25) / 2) % 2;
+        px(ctx, nx + shift, ny, 1, 2, "#ffffff");
+        px(ctx, nx + (1 - shift), ny + 1, 1, 1, "#b8c7d9");
+      }
+    }
+    sprites.hoop_top = canvas;
+  }
+
+  // Left & Right 2x HD White Mesh Soccer Goals (32x56 native -> 16x28 logical)
+  for (const side of ["left", "right"]) {
+    const { canvas, ctx } = makeHdCanvas(32, 56);
+    const O = "#1d2228";
+    const isLeft = side === "left";
+    const frontX = isLeft ? 24 : 4;
+    const backX = isLeft ? 4 : 24;
+    const netStartX = Math.min(frontX, backX) + 2;
+    const netW = Math.abs(frontX - backX) - 2;
+    ditherShadowEllipse(ctx, 16, 51, 13, 3.2);
+    // Fine translucent checkered mesh net
+    for (let ny = 8; ny < 48; ny += 3) {
+      for (let nx = netStartX; nx < netStartX + netW; nx += 3) {
+        const shift = ((ny / 3) & 1) === 0 ? 0 : 1;
+        px(ctx, nx + shift, ny, 2, 1, "rgba(244, 248, 252, 0.78)");
+        px(ctx, nx + shift, ny + 1, 1, 2, "rgba(206, 218, 232, 0.52)");
+      }
+    }
+    // Back steel stanchion & top/bottom frame bars
+    px(ctx, backX, 8, 3, 41, "#7d8896");
+    px(ctx, backX + 1, 8, 1, 41, "#c4cedb");
+    px(ctx, netStartX, 6, netW, 3, "#cfd8e3");
+    px(ctx, netStartX, 46, netW, 3, "#96a2b0");
+    // Bold outlined front white aluminum goalposts
+    px(ctx, frontX - 1, 3, 6, 48, O);
+    px(ctx, frontX, 4, 4, 46, "#eef3f8");
+    px(ctx, frontX, 4, 2, 46, "#ffffff");
+    px(ctx, frontX + 3, 4, 1, 46, "#b8c4d4");
+    sprites[`soccer_goal_${side}`] = canvas;
+  }
+
+  // 2x HD Tennis Net (28x68 native -> 14x34 logical)
+  {
+    const { canvas, ctx } = makeHdCanvas(28, 68);
+    const O = "#1d2228";
+    px(ctx, 11, 5, 6, 58, "rgba(18, 28, 36, 0.24)");
+    // Fine diamond net mesh
+    for (let ny = 8; ny < 60; ny += 3) {
+      px(ctx, 12, ny, 5, 1, "rgba(235, 242, 248, 0.8)");
+      px(ctx, 14, ny + 1, 2, 2, "rgba(190, 204, 218, 0.55)");
+    }
+    // Crisp white canvas top tape band
+    px(ctx, 12, 6, 4, 56, "#e8eff5");
+    px(ctx, 12, 6, 2, 56, "#ffffff");
+    // Dark green steel net posts top & bottom with brass crank
+    for (const py of [2, 60]) {
+      px(ctx, 10, py, 8, 6, O);
+      px(ctx, 11, py + 1, 6, 4, "#24663c");
+      px(ctx, 12, py + 1, 3, 2, "#46a365");
+    }
+    sprites.tennis_net = canvas;
+  }
+
+  // 2x HD Beach Volleyball Net (32x72 native -> 16x36 logical)
+  {
+    const { canvas, ctx } = makeHdCanvas(32, 72);
+    const O = "#1d2228";
+    px(ctx, 13, 5, 7, 62, "rgba(42, 30, 14, 0.22)");
+    // Mesh netting hanging to right of tape
+    for (let ny = 10; ny < 62; ny += 3) {
+      px(ctx, 15, ny, 7, 1, "rgba(255, 255, 255, 0.82)");
+      px(ctx, 18, ny + 1, 2, 2, "rgba(220, 232, 244, 0.58)");
+    }
+    // High-visibility blue/white striped top tape & padded poles
+    px(ctx, 10, 2, 7, 68, O);
+    px(ctx, 11, 3, 5, 66, "#e8edf5");
+    px(ctx, 11, 3, 2, 66, "#ffffff");
+    px(ctx, 11, 3, 5, 8, "#245ca8");
+    px(ctx, 12, 4, 2, 6, "#5492e8");
+    px(ctx, 11, 61, 5, 8, "#245ca8");
+    px(ctx, 12, 62, 2, 6, "#5492e8");
+    sprites.volleyball_net = canvas;
+  }
+
+  // 2x HD Winter Ice Hockey Goals (28x44 native -> 14x22 logical)
+  for (const side of ["left", "right"]) {
+    const { canvas, ctx } = makeHdCanvas(28, 44);
+    const O = "#1d2228";
+    const isLeft = side === "left";
+    const frontX = isLeft ? 20 : 4;
+    const backX = isLeft ? 4 : 20;
+    const netX = Math.min(frontX, backX) + 2;
+    const netW = Math.abs(frontX - backX) - 2;
+    ditherShadowEllipse(ctx, 14, 40, 11, 2.6);
+    for (let ny = 8; ny < 36; ny += 3) {
+      for (let nx = netX; nx < netX + netW; nx += 3) {
+        px(ctx, nx, ny, 2, 1, "rgba(242, 248, 255, 0.85)");
+        px(ctx, nx + 1, ny + 1, 1, 2, "rgba(194, 212, 230, 0.6)");
+      }
+    }
+    px(ctx, backX, 8, 3, 28, "#a6b8cc");
+    px(ctx, frontX - 1, 4, 6, 36, O);
+    px(ctx, frontX, 5, 4, 34, "#d9362e");
+    px(ctx, frontX, 5, 2, 34, "#ff685e");
+    sprites[`hockey_goal_${side}`] = canvas;
+  }
+
+  // 2x HD Baseball Chain-Link Backstop (80x36 native -> 40x18 logical)
+  {
+    const { canvas, ctx } = makeHdCanvas(80, 36);
+    const O = "#1d2228";
+    px(ctx, 4, 30, 72, 4, "rgba(24, 32, 26, 0.36)");
+    // Fine diamond chain-link fence mesh
+    for (let fy = 9; fy < 30; fy += 3) {
+      for (let fx = 8; fx < 72; fx += 3) {
+        const off = ((fy / 3) & 1) === 0 ? 0 : 1;
+        px(ctx, fx + off, fy, 2, 1, "rgba(226, 234, 244, 0.72)");
+        px(ctx, fx + (1 - off), fy + 1, 1, 2, "rgba(164, 176, 192, 0.45)");
+      }
+    }
+    // Galvanized steel top rail & curved side rails
+    px(ctx, 5, 4, 70, 4, O);
+    px(ctx, 6, 5, 68, 2, "#b8c4d4");
+    px(ctx, 6, 5, 68, 1, "#edf2f7");
+    for (const [pxX, topY] of [
+      [4, 7],
+      [22, 4],
+      [54, 4],
+      [72, 7],
+    ]) {
+      px(ctx, pxX, topY, 4, 33 - topY, O);
+      px(ctx, pxX + 1, topY + 1, 2, 31 - topY, "#9aa6b8");
+      px(ctx, pxX + 1, topY + 1, 1, 31 - topY, "#e2e9f2");
+    }
+    sprites.baseball_backstop = canvas;
+  }
+
+  // 4-Frame Animated 2x HD Playground A-Frame Swing Set (56x44 native -> 28x22 logical)
+  // Swings gently sway out of phase in the park breeze!
+  for (let f = 0; f < 4; f++) {
+    const { canvas, ctx } = makeHdCanvas(56, 44);
+    const O = "#1d2228";
+    const swayL = [0, 2, 0, -2][f];
+    const swayR = [0, -1, 0, 2][f];
+    ditherShadowEllipse(ctx, 28, 39, 24, 4);
+    // Left & right blue powder-coated A-frame legs
+    for (let i = 0; i < 30; i++) {
+      const lx = Math.round(10 - i * 0.22);
+      const rx = Math.round(44 + i * 0.22);
+      px(ctx, lx - 1, 8 + i, 4, 2, O);
+      px(ctx, lx, 8 + i, 2, 2, "#346fa8");
+      px(ctx, lx, 8 + i, 1, 2, "#6cb0f0");
+      px(ctx, rx - 1, 8 + i, 4, 2, O);
+      px(ctx, rx, 8 + i, 2, 2, "#346fa8");
+      px(ctx, rx, 8 + i, 1, 2, "#6cb0f0");
+    }
+    // Top steel crossbar (vibrant park red with specular!)
+    px(ctx, 7, 4, 42, 6, O);
+    px(ctx, 8, 5, 40, 4, "#d93b36");
+    px(ctx, 8, 5, 40, 2, "#ff6b61");
+    px(ctx, 8, 8, 40, 1, "#961e1a");
+    // Two hanging swings with galvanized chains & sunny yellow seats swaying gently!
+    for (const [baseX, sw] of [
+      [18, swayL],
+      [32, swayR],
+    ]) {
+      const seatY = 28 - Math.abs(sw);
+      for (let step = 0; step < 19; step++) {
+        const frac = step / 18;
+        const dx = Math.round(sw * frac);
+        const cy = 10 + Math.round(step * ((seatY - 10) / 18));
+        px(ctx, baseX + dx, cy, 1, 2, step % 2 === 0 ? "#dfe6f0" : "#9aa6b5");
+        px(ctx, baseX + 6 + dx, cy, 1, 2, step % 2 === 0 ? "#dfe6f0" : "#9aa6b5");
+      }
+      const sx = baseX + sw;
+      px(ctx, sx - 2, seatY, 11, 5, O);
+      px(ctx, sx - 1, seatY + 1, 9, 3, "#e8ba35");
+      px(ctx, sx - 1, seatY + 1, 9, 1, "#fff29c");
+    }
+    sprites[`swing_set_${f}`] = canvas;
+  }
+  sprites.swing_set = sprites.swing_set_0;
+
+  // 2x HD Cheerful Park Slide (40x40 native -> 20x20 logical)
+  {
+    const { canvas, ctx } = makeHdCanvas(40, 40);
+    const O = "#1d2228";
+    ditherShadowEllipse(ctx, 20, 35, 16, 3.5);
+    // Blue steel ladder posts + metallic rungs
+    px(ctx, 5, 8, 5, 28, O);
+    px(ctx, 11, 8, 5, 28, O);
+    px(ctx, 6, 9, 3, 26, "#3b74b5");
+    px(ctx, 6, 9, 1, 26, "#7ab8f5");
+    px(ctx, 12, 9, 3, 26, "#3b74b5");
+    px(ctx, 12, 9, 1, 26, "#7ab8f5");
+    for (let ry = 13; ry <= 31; ry += 5) {
+      px(ctx, 8, ry, 6, 2, O);
+      px(ctx, 8, ry, 6, 1, "#e6edf5");
+    }
+    // Red top safety rail & platform
+    px(ctx, 5, 5, 13, 6, O);
+    px(ctx, 6, 6, 11, 4, "#d93b36");
+    px(ctx, 6, 6, 11, 1, "#ff756b");
+    // Gleaming sunny-yellow curved chute descending cleanly to the right!
+    for (let i = 0; i < 21; i++) {
+      const sx = 15 + i;
+      const sy = 9 + Math.round(i * 1.12);
+      px(ctx, sx, sy - 2, 5, 8, O);
+      px(ctx, sx, sy - 1, 5, 6, "#e6b42c");
+      px(ctx, sx, sy, 4, 3, "#ffe46b");
+      px(ctx, sx, sy, 3, 1, "#fff9cc");
+    }
+    sprites.park_slide = canvas;
   }
 
   // =========================================================================
@@ -2066,6 +2381,189 @@ export function upgradeAtlasTo32Bit(sprites, P, biomeConfig = null) {
     px(ctx, 7, 7, 2, 2, dark);
     sprites[`fx_leaf_${i}`] = canvas;
   });
+
+  // =========================================================================
+  // 7. NEW 2x HD ANIMATED AMBIENT LIFE & POLISHED VFX SPRITES
+  //    (Chimney/exhaust smoke, songbirds/gulls, park butterflies, dusk fireflies,
+  //     water splash droplets, car headlight beams, Sheikah runes & dizzy stars!)
+  // =========================================================================
+
+  // 3-Stage Cozy Curling Pixel Smoke Puff (for residential chimneys & vehicle exhaust!)
+  for (let f = 0; f < 3; f++) {
+    const { canvas, ctx } = makeHdCanvas(18, 16);
+    if (f === 0) {
+      pxEllipse(ctx, 9, 9, 4.2, 3.6, "rgba(218, 224, 232, 0.72)");
+      pxEllipse(ctx, 8, 8, 2.8, 2.2, "rgba(255, 255, 255, 0.85)");
+    } else if (f === 1) {
+      pxEllipse(ctx, 7, 9, 4.8, 3.8, "rgba(212, 220, 230, 0.56)");
+      pxEllipse(ctx, 11, 7, 4.2, 3.4, "rgba(226, 232, 240, 0.52)");
+      pxEllipse(ctx, 8, 7, 3.0, 2.2, "rgba(255, 255, 255, 0.72)");
+    } else {
+      pxEllipse(ctx, 6, 8, 4.5, 3.2, "rgba(216, 224, 236, 0.34)");
+      pxEllipse(ctx, 12, 6, 4.5, 3.2, "rgba(224, 232, 242, 0.30)");
+      pxEllipse(ctx, 9, 10, 3.5, 2.4, "rgba(242, 246, 252, 0.28)");
+    }
+    sprites[`fx_smoke_${f}`] = canvas;
+  }
+
+  // 2-Frame Flapping Overhead Neighborhood Songbird (adapts to coastal gull / winter cardinal / desert dove / robin!)
+  const isCoastalBiome = biomeConfig?.id === "tropical_coastal" || biomeConfig?.id === "israel_coastal";
+  const birdBody = hasSnowGround
+    ? "#d9362e"
+    : isCoastalBiome
+      ? "#f2f6fa"
+      : isDesertBiome
+        ? "#c9a679"
+        : "#4a6fa8";
+  const birdWing = hasSnowGround
+    ? "#9e1c18"
+    : isCoastalBiome
+      ? "#94a6ba"
+      : isDesertBiome
+        ? "#99764c"
+        : "#2d4873";
+  const birdBelly = hasSnowGround ? "#ff7266" : isCoastalBiome ? "#ffffff" : "#f0a654";
+  for (let f = 0; f < 2; f++) {
+    const { canvas, ctx } = makeHdCanvas(20, 14);
+    const O = "#1d2228";
+    // Sculpted bird body + tail + beak facing right
+    px(ctx, 5, 6, 9, 4, O);
+    px(ctx, 2, 7, 4, 2, O);
+    px(ctx, 14, 7, 3, 2, "#f2b830");
+    px(ctx, 6, 7, 7, 2, birdBody);
+    px(ctx, 8, 8, 4, 1, birdBelly);
+    px(ctx, 3, 7, 3, 1, birdWing);
+    px(ctx, 12, 7, 1, 1, "#ffffff");
+    if (f === 0) {
+      // Wings swept UP!
+      px(ctx, 6, 1, 6, 5, O);
+      px(ctx, 7, 2, 4, 4, birdWing);
+      px(ctx, 8, 2, 2, 2, birdBody);
+    } else {
+      // Wings swept DOWN!
+      px(ctx, 6, 9, 6, 4, O);
+      px(ctx, 7, 9, 4, 3, birdWing);
+      px(ctx, 8, 10, 2, 1, birdBody);
+    }
+    sprites[`fx_bird_${f}`] = canvas;
+  }
+
+  // 2-Frame Fluttering 2x HD Park Butterfly (Monarch / Spring Swallowtail)
+  const bfOuter = ambientParticleStyle === "spring_petals" ? "#54a8f5" : "#f28e2b";
+  const bfInner = ambientParticleStyle === "spring_petals" ? "#bfe4ff" : "#ffe066";
+  for (let f = 0; f < 2; f++) {
+    const { canvas, ctx } = makeHdCanvas(14, 12);
+    const O = "#241712";
+    px(ctx, 6, 3, 2, 6, O);
+    if (f === 0) {
+      // Wings open wide
+      px(ctx, 1, 2, 5, 5, O);
+      px(ctx, 8, 2, 5, 5, O);
+      px(ctx, 2, 3, 4, 3, bfOuter);
+      px(ctx, 8, 3, 4, 3, bfOuter);
+      px(ctx, 3, 3, 2, 2, bfInner);
+      px(ctx, 9, 3, 2, 2, bfInner);
+      px(ctx, 2, 7, 4, 3, O);
+      px(ctx, 8, 7, 4, 3, O);
+      px(ctx, 3, 7, 2, 2, bfOuter);
+      px(ctx, 9, 7, 2, 2, bfOuter);
+    } else {
+      // Wings folded mid-flap
+      px(ctx, 3, 1, 3, 6, O);
+      px(ctx, 8, 1, 3, 6, O);
+      px(ctx, 4, 2, 2, 4, bfOuter);
+      px(ctx, 8, 2, 2, 4, bfOuter);
+      px(ctx, 4, 3, 1, 2, bfInner);
+      px(ctx, 9, 3, 1, 2, bfInner);
+    }
+    sprites[`fx_butterfly_${f}`] = canvas;
+  }
+
+  // 2-Frame Warm Glowing Firefly (parks & golden-hour dusk lawns!)
+  for (let f = 0; f < 2; f++) {
+    const { canvas, ctx } = makeHdCanvas(12, 12);
+    pxEllipse(ctx, 6, 6, f === 0 ? 4.5 : 3.2, f === 0 ? 4.5 : 3.2, f === 0 ? "rgba(255, 232, 102, 0.34)" : "rgba(202, 245, 118, 0.22)");
+    px(ctx, 5, 5, 2, 2, f === 0 ? "#fff9c4" : "#d9f788");
+    if (f === 0) px(ctx, 5, 5, 1, 1, "#ffffff");
+    sprites[`fx_firefly_${f}`] = canvas;
+  }
+
+  // 2-Frame Crisp 2x HD Water Splash Droplets (replaces blocky rectangles in spawnWaterSplashBurst!)
+  for (let f = 0; f < 2; f++) {
+    const { canvas, ctx } = makeHdCanvas(10, 10);
+    if (f === 0) {
+      px(ctx, 4, 1, 2, 2, "#357ca8");
+      px(ctx, 3, 3, 4, 5, "#357ca8");
+      px(ctx, 4, 3, 2, 4, "#9ce4ff");
+      px(ctx, 4, 4, 1, 2, "#ffffff");
+    } else {
+      px(ctx, 2, 3, 6, 4, "#4b95c4");
+      px(ctx, 3, 4, 4, 2, "#ccf2ff");
+      px(ctx, 4, 4, 2, 1, "#ffffff");
+    }
+    sprites[`fx_splash_${f}`] = canvas;
+  }
+
+  // Crisp 2x HD Tapered Vehicle Headlight Cones (East, West, South & North) + Soft Red Taillight Glint
+  for (const dir of ["e", "w"]) {
+    const { canvas, ctx } = makeHdCanvas(34, 24);
+    for (let i = 0; i < 32; i++) {
+      const t = i / 31;
+      const x = dir === "e" ? i : 33 - i;
+      const halfH = Math.round(3 + t * 8.5);
+      const alpha = (0.34 * (1 - t * 0.88)).toFixed(3);
+      px(ctx, x, 12 - halfH, 1, halfH * 2, `rgba(255, 242, 168, ${alpha})`);
+      if (i < 14) {
+        const innerH = Math.max(1, Math.round(halfH * 0.45));
+        px(ctx, x, 12 - innerH, 1, innerH * 2, `rgba(255, 252, 224, ${(0.28 * (1 - i / 14)).toFixed(3)})`);
+      }
+    }
+    sprites[`fx_headlight_${dir}`] = canvas;
+  }
+  sprites.fx_headlight_h = sprites.fx_headlight_e;
+  for (const dir of ["s", "n"]) {
+    const { canvas, ctx } = makeHdCanvas(28, 30);
+    for (let i = 0; i < 28; i++) {
+      const t = i / 27;
+      const y = dir === "s" ? i : 29 - i;
+      const halfW = Math.round(5 + t * 8);
+      const alpha = (0.32 * (1 - t * 0.88)).toFixed(3);
+      px(ctx, 14 - halfW, y, halfW * 2, 1, `rgba(255, 242, 168, ${alpha})`);
+    }
+    sprites[`fx_headlight_${dir}`] = canvas;
+  }
+  sprites.fx_headlight_v = sprites.fx_headlight_s;
+  {
+    const { canvas, ctx } = makeHdCanvas(12, 12);
+    pxEllipse(ctx, 6, 6, 4.5, 4.5, "rgba(255, 58, 52, 0.34)");
+    pxEllipse(ctx, 6, 6, 2.2, 2.2, "rgba(255, 118, 96, 0.65)");
+    px(ctx, 5, 5, 2, 2, "#ffe2db");
+    sprites.fx_taillight = canvas;
+  }
+
+  // Crisp 2x HD Glowing Sheikah Diamond Rune (for BotW fast travel) & Pixel Dizzy Star (when bonked!)
+  {
+    const { canvas, ctx } = makeHdCanvas(14, 14);
+    pxEllipse(ctx, 7, 7, 5.5, 5.5, "rgba(42, 220, 255, 0.28)");
+    px(ctx, 6, 1, 2, 12, "#1994c9");
+    px(ctx, 1, 6, 12, 2, "#1994c9");
+    px(ctx, 4, 4, 6, 6, "#42e3ff");
+    px(ctx, 5, 5, 4, 4, "#d4fcff");
+    px(ctx, 6, 6, 2, 2, "#ffffff");
+    sprites.fx_sheikah_rune = canvas;
+  }
+  {
+    const { canvas, ctx } = makeHdCanvas(14, 14);
+    const O = "#3d220a";
+    px(ctx, 6, 1, 2, 12, O);
+    px(ctx, 1, 6, 12, 2, O);
+    px(ctx, 4, 4, 6, 6, O);
+    px(ctx, 6, 2, 2, 10, "#f5be2e");
+    px(ctx, 2, 6, 10, 2, "#f5be2e");
+    px(ctx, 5, 5, 4, 4, "#fff28a");
+    px(ctx, 6, 6, 2, 2, "#ffffff");
+    sprites.fx_dizzy_star = canvas;
+  }
 
   // Upgrade all 19 pickup items, collectibles, 5-frame sword swings, interaction FX & graveyard props to 2x HD!
   upgradeItemsAndFxTo32Bit(sprites);
