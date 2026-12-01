@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-import { buildSnesSpriteAtlas } from "../src/tileset.js";
+import { buildSnesSpriteAtlas, bakeSnesBuildingCanvas } from "../src/tileset.js";
 import { getBiomeConfig } from "../src/biomes.js";
 
 function createCountingMockDocument() {
@@ -194,5 +194,113 @@ test("visual and animation modules stay 100% free of WebGL-only APIs outside src
     const content = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
     assert.ok(!/getContext\(["']webgl/.test(content), `${rel} must not invoke WebGL directly`);
     assert.ok(!/\bWebGLRenderingContext\b/.test(content), `${rel} must stay renderer-agnostic`);
+  }
+});
+
+test("2x HD WALK signals, 3-frame country-authentic waving flags, and building/NPC/atmosphere FX sprites build cleanly", () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = createCountingMockDocument();
+  try {
+    const countryBiomes = [
+      getBiomeConfig({ meta: { preset: "newton", season: "fall", countryCode: "US" } }),
+      getBiomeConfig({ meta: { biome: "israel_jerusalem", season: "spring", countryCode: "IL" }, origin: { lat: 31.78, lon: 35.22 } }),
+      getBiomeConfig({ meta: { biome: "european_historic", season: "spring", countryCode: "FR" }, origin: { lat: 48.86, lon: 2.35 } }),
+      getBiomeConfig({ meta: { biome: "east_asian_urban", season: "spring", countryCode: "JP" }, origin: { lat: 35.68, lon: 139.76 } }),
+    ];
+
+    const flagPalettes = new Set();
+    const expectedNewFx = [
+      "walk_signal_0",
+      "walk_signal_1",
+      "fx_flag_wave_0",
+      "fx_flag_wave_1",
+      "fx_flag_wave_2",
+      "fx_cafe_steam_0",
+      "fx_cafe_steam_1",
+      "fx_cafe_steam_2",
+      "fx_neon_open_0",
+      "fx_neon_open_1",
+      "fx_beacon_red_0",
+      "fx_beacon_red_1",
+      "fx_beacon_blue_0",
+      "fx_beacon_blue_1",
+      "fx_strobe_red",
+      "fx_strobe_blue",
+      "fx_strobe_gold",
+      "fx_chat_dots_0",
+      "fx_chat_dots_1",
+      "fx_chat_dots_2",
+      "fx_yum_sparkle_0",
+      "fx_yum_sparkle_1",
+      "fx_grass_blade_0",
+      "fx_grass_blade_1",
+      "fx_sun_mote_0",
+      "fx_sun_mote_1",
+    ];
+
+    for (const biome of countryBiomes) {
+      const sprites = buildSnesSpriteAtlas(biome.paletteKey, biome);
+      for (const k of expectedNewFx) {
+        assert.ok(sprites[k], `${biome.id}: missing ${k}`);
+        assert.equal(sprites[k].__pixelScale, 0.5, `${k} must be 2x HD`);
+        assert.ok(sprites[k].__fills.length > 0, `${k} must render pixels`);
+      }
+      assert.equal(sprites.walk_signal_0.width, 36);
+      assert.equal(sprites.walk_signal_0.height, 48);
+      assert.notEqual(
+        JSON.stringify(sprites.fx_flag_wave_0.__fills),
+        JSON.stringify(sprites.fx_flag_wave_1.__fills),
+        "waving flag frame 0 and 1 should ripple"
+      );
+      flagPalettes.add(JSON.stringify([...new Set(sprites.fx_flag_wave_0.__fills.map((f) => f.color))].sort()));
+    }
+
+    assert.equal(flagPalettes.size, 4, "US, IL, FR, and JP waving flags should each produce distinct country color palettes");
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test("bakeSnesBuildingCanvas records exact animation anchors for flags, chimneys, beacons, cafe steam, and shop glows", () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = createCountingMockDocument();
+  try {
+    const biome = getBiomeConfig({ meta: { preset: "newton", season: "fall", countryCode: "US" } });
+    const makeBldg = (kind, w = 4, h = 3, extra = {}) => ({
+      id: `test_${kind}`,
+      kind,
+      name: `Test ${kind}`,
+      bounds: { minX: 10, minY: 10, maxX: 10 + w - 1, maxY: 10 + h - 1 },
+      styleIndex: 1,
+      ...extra,
+    });
+
+    const school = bakeSnesBuildingCanvas(makeBldg("school", 5, 3), 32, {}, biome);
+    assert.ok(school.animAnchors.flags.length >= 1, "school should record flagpole anchor");
+
+    const cityHall = bakeSnesBuildingCanvas(makeBldg("city_hall", 5, 3), 32, {}, biome);
+    assert.equal(cityHall.animAnchors.flags.length, 2, "city_hall should record twin flagpole anchors");
+
+    const fire = bakeSnesBuildingCanvas(makeBldg("fire_station", 5, 3), 32, {}, biome);
+    assert.ok(fire.animAnchors.beacons.some((b) => b.color === "red"), "fire_station should record red emergency dome beacons");
+
+    const police = bakeSnesBuildingCanvas(makeBldg("police_station", 5, 3), 32, {}, biome);
+    assert.ok(police.animAnchors.beacons.some((b) => b.color === "blue"), "police_station should record blue precinct globe beacons");
+
+    const office = bakeSnesBuildingCanvas(makeBldg("office_plaza", 5, 3), 32, {}, biome);
+    assert.ok(office.animAnchors.beacons.some((b) => b.color === "red"), "office_plaza should record rooftop antenna beacon");
+
+    const cafe = bakeSnesBuildingCanvas(makeBldg("bakery_cafe", 4, 3), 32, {}, biome);
+    assert.ok(cafe.animAnchors.cafeSteam.length >= 1, "bakery_cafe should record aroma steam anchor");
+    assert.ok(cafe.animAnchors.shopGlow.length >= 1, "bakery_cafe should record marquee glow anchor");
+
+    const market = bakeSnesBuildingCanvas(makeBldg("corner_market", 4, 3), 32, {}, biome);
+    assert.ok(market.animAnchors.shopGlow.length >= 1, "corner_market should record marquee glow anchor");
+
+    const home = bakeSnesBuildingCanvas(makeBldg("house", 4, 3, { isHomeBase: true }), 32, {}, biome);
+    assert.ok(home.animAnchors.chimneys.length >= 1, "residential home base should record exact chimney flue anchor");
+    assert.equal(home.canvas.__animAnchors, home.animAnchors, "canvas.__animAnchors should reference animAnchors");
+  } finally {
+    globalThis.document = prevDoc;
   }
 });

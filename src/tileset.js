@@ -2124,6 +2124,8 @@ function drawSignMarquee(
   return signH + 2;
 }
 
+let activeBuildingAnchors = null;
+
 /**
  * Draw a tall metallic institutional flagpole with golden ball finial & country-authentic waving flag
  * (Schools, City Halls, Post Offices & Civic Halls!).
@@ -2143,6 +2145,12 @@ export function drawFlagpole(
 ) {
   const pxX = Math.floor(x);
   const topY = Math.floor(baseY - poleH);
+  if (activeBuildingAnchors) {
+    activeBuildingAnchors.flags.push({
+      x: (pxX + hd) / activeBuildingAnchors.hd,
+      y: (topY + hd) / activeBuildingAnchors.hd,
+    });
+  }
   // Stone pedestal base
   px(ctx, pxX - 2 * hd, baseY - 2 * hd, 5 * hd, 3 * hd, O);
   px(ctx, pxX - hd, baseY - hd, 3 * hd, 2 * hd, "#cfc4b8");
@@ -2763,6 +2771,12 @@ function drawShingledRoof(
  * Helper: render rich 32-bit brick masonry chimney poking above the roof ridge.
  */
 function drawChimney(ctx, chX, chY, w = 10, h = 14, O = "#291a18") {
+  if (activeBuildingAnchors) {
+    activeBuildingAnchors.chimneys.push({
+      x: (chX + w / 2) / activeBuildingAnchors.hd,
+      y: (chY - 1) / activeBuildingAnchors.hd,
+    });
+  }
   px(ctx, chX - 1, chY - 1, w + 2, h + 2, O);
   px(ctx, chX, chY, w, h, "#9c4333");
   px(ctx, chX + w - 3, chY, 3, h, "#6e2920");
@@ -2968,6 +2982,29 @@ function drawBougainvilleaShrub(ctx, x, y, w = 14, h = 11) {
  */
 export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap = {}, biomeConfig = null) {
   const hd = tileSize >= 24 ? 2 : 1;
+  const animAnchors = {
+    hd,
+    flags: [],
+    chimneys: [],
+    beacons: [],
+    cafeSteam: [],
+    shopGlow: [],
+  };
+  const prevAnchors = activeBuildingAnchors;
+  activeBuildingAnchors = animAnchors;
+  try {
+    const res = bakeSnesBuildingCanvasImpl(building, tileSize, colorOverrideMap, biomeConfig, animAnchors);
+    if (res?.canvas) {
+      res.canvas.__animAnchors = animAnchors;
+    }
+    return { ...res, animAnchors };
+  } finally {
+    activeBuildingAnchors = prevAnchors;
+  }
+}
+
+function bakeSnesBuildingCanvasImpl(building, tileSize = 16, colorOverrideMap = {}, biomeConfig = null, animAnchors = null) {
+  const hd = tileSize >= 24 ? 2 : 1;
   const { minX, minY, maxX, maxY } = building.bounds;
   const footW = (maxX - minX + 1) * tileSize;
   const footH = (maxY - minY + 1) * tileSize;
@@ -3122,6 +3159,13 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
         px(ctx, lx, wallY + wallH - 11 * hd, 3 * hd, 3 * hd, O);
         px(ctx, lx + 1, wallY + wallH - 10 * hd, 3 * hd - 2, 3 * hd - 2, "#59bfff");
         px(ctx, lx + hd, wallY + wallH - 10 * hd, hd, hd, "#ffffff");
+        if (animAnchors) {
+          animAnchors.beacons.push({
+            x: (lx + 1.5 * hd) / hd,
+            y: (wallY + wallH - 9.5 * hd) / hd,
+            color: "blue",
+          });
+        }
       }
     } else if (effectiveKind === "hospital_clinic") {
       // Iconic Red Medical Cross (or Red Star of David in Israel!) + ambulance bay canopy!
@@ -3136,6 +3180,9 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
       } else {
         px(ctx, cxM - 4 * hd, cyM - hd, 8 * hd, 3 * hd, "#d9242e");
         px(ctx, cxM - hd, cyM - 4 * hd, 3 * hd, 9 * hd, "#d9242e");
+      }
+      if (animAnchors) {
+        animAnchors.beacons.push({ x: cxM / hd, y: cyM / hd, color: "red" });
       }
     } else if (effectiveKind === "post_office") {
       // Classic regional street postbox right out front (Red in Israel/UK, Blue USPS in US!)
@@ -3411,6 +3458,12 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
       px(ctx, dx - 3 * hd + 1, bayY + 2 * hd + 1, Math.max(1, 2 * hd - 2), 2 * hd, "#ff453a");
       px(ctx, dx + bayW + hd, bayY + 2 * hd, 2 * hd, 3 * hd, O);
       px(ctx, dx + bayW + hd + 1, bayY + 2 * hd + 1, Math.max(1, 2 * hd - 2), 2 * hd, "#ff453a");
+      if (animAnchors) {
+        animAnchors.beacons.push(
+          { x: (dx - 2 * hd) / hd, y: (bayY + 3.5 * hd) / hd, color: "red" },
+          { x: (dx + bayW + 2 * hd) / hd, y: (bayY + 3.5 * hd) / hd, color: "red" }
+        );
+      }
     }
     drawAddressPlaque(ctx, building, signCenterX, by + 2 * hd, bw, O);
     return { canvas, offsetX: -padSide, offsetY: -padTop };
@@ -3455,6 +3508,10 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
       hd,
       O,
     });
+    if (animAnchors) {
+      animAnchors.shopGlow.push({ x: midX / hd, y: (wallY + 2 * hd + signH / 2) / hd });
+      animAnchors.cafeSteam.push({ x: (midX + 4 * hd) / hd, y: (wallY - 1 * hd) / hd });
+    }
 
     // Vibrant Scalloped Striped Canvas Awning
     const awY = wallY + 2 * hd + signH + hd;
@@ -3540,6 +3597,9 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
       hd,
       O,
     });
+    if (animAnchors) {
+      animAnchors.shopGlow.push({ x: midX / hd, y: (wallY + 2 * hd + signH / 2) / hd });
+    }
 
     // Crisp green-and-cream striped market awning
     const awY = wallY + 2 * hd + signH + hd;
@@ -3607,6 +3667,13 @@ export function bakeSnesBuildingCanvas(building, tileSize = 16, colorOverrideMap
     px(ctx, phX + 2 * hd, by - 3 * hd, Math.max(3, phW - 4 * hd), 2 * hd, "#525b66");
     px(ctx, phX + phW - 3 * hd, by - 13 * hd, hd, 8 * hd, "#323840");
     px(ctx, phX + phW - 3 * hd, by - 14 * hd, hd, hd, "#ff4d42");
+    if (animAnchors) {
+      animAnchors.beacons.push({
+        x: (phX + phW - 2.5 * hd) / hd,
+        y: (by - 13.5 * hd) / hd,
+        color: "red",
+      });
+    }
 
     // Sleek steel-gray & limestone architectural facade
     px(ctx, bx - 2 * hd, wallY - 2 * hd, bw + 4 * hd, 3 * hd, O);

@@ -600,6 +600,7 @@ async function boot() {
       canvas: baked.canvas,
       offsetX: baked.offsetX / 2,
       offsetY: baked.offsetY / 2,
+      animAnchors: baked.animAnchors || baked.canvas.__animAnchors || null,
       version: paintRevision,
     };
     bakedHouseCache.set(building.id, entry);
@@ -741,6 +742,14 @@ async function boot() {
         phase: i * 1.7,
         kind: i % 2 === 0 ? "butterfly" : "firefly",
       }));
+  // Soft sunlit golden-hour dust motes / winter frost crystal glints drifting lazily across the sky!
+  const ambientSunMotes = Array.from({ length: 6 }, (_, i) => ({
+    ox: ((i * 67) % VIEW_W) - VIEW_W / 2,
+    oy: ((i * 41) % VIEW_H) - VIEW_H / 2,
+    vx: 3.5 + (i % 3) * 1.6,
+    vy: -2.2 + (i % 2) * 3.8,
+    phase: i * 1.3,
+  }));
   const tossedSnacks = [];
   const groundDrops = [];
   let dustCooldown = 0;
@@ -2864,6 +2873,13 @@ async function boot() {
       if (ac.oy > VIEW_H / 2 + 14) ac.oy = -VIEW_H / 2 - 14;
       if (ac.oy < -VIEW_H / 2 - 14) ac.oy = VIEW_H / 2 + 14;
     }
+    for (const sm of ambientSunMotes) {
+      sm.ox += (sm.vx + Math.sin(playerState.elapsedTime * 1.4 + sm.phase) * 2.4) * dt;
+      sm.oy += sm.vy * dt;
+      if (sm.ox > VIEW_W / 2 + 10) sm.ox = -VIEW_W / 2 - 10;
+      if (sm.oy < -VIEW_H / 2 - 10) sm.oy = VIEW_H / 2 + 10;
+      if (sm.oy > VIEW_H / 2 + 10) sm.oy = -VIEW_H / 2 - 10;
+    }
     // Soft curling tailpipe exhaust puffs behind nearby moving cars & trucks!
     exhaustCooldown -= dt;
     if (exhaustCooldown <= 0 && !homeInterior.state.active && leafParticles.length < 64) {
@@ -3313,13 +3329,16 @@ async function boot() {
                 : playerState.facing === "up"
                   ? 5
                   : 2;
+            const isLawnTile = curTileType === "grass" || curTileType === "park";
             leafParticles.push({
               x: playerState.x + backX + (Math.random() * 6 - 3),
               y: playerState.y + backY + (Math.random() * 4 - 2),
               vx: backX * 4 + (Math.random() - 0.5) * 26,
               vy: -14 - Math.random() * 14,
               life: 0.45 + Math.random() * 0.25,
-              sprite: `fx_leaf_${Math.floor(Math.random() * 3)}`,
+              sprite: isLawnTile
+                ? `fx_grass_blade_${Math.floor(Math.random() * 2)}`
+                : `fx_leaf_${Math.floor(Math.random() * 3)}`,
               rot: Math.random() * 360,
               rotSpd: (Math.random() < 0.5 ? 1 : -1) * 240,
             });
@@ -4896,29 +4915,70 @@ async function boot() {
         const baked = getBakedHouse(b);
         const drawX = minX * tileSize + baked.offsetX;
         const drawY = minY * tileSize + baked.offsetY;
+        const anchors = baked.animAnchors;
         const bKind = b.visualKind || b.kind || "house";
-        const hasCozyChimney =
+        const emitChimney =
           allowChimneySmoke &&
-          (bKind === "house" || bKind === "duplex") &&
+          anchors?.chimneys?.length > 0 &&
           (((minX * 7 + minY * 13) >>> 0) % 3 === 0 || b.isHomeBase);
-        const sprW = baked.canvas.width * (baked.canvas.__pixelScale || 0.5);
-        const chimneyX = drawX + Math.round(sprW * 0.66);
-        const chimneyY = drawY + 3;
         drawables.push({
           sortY: (maxY + 1) * tileSize,
           draw: () => {
             k.drawCanvas(`house_${b.id}_v${baked.version}`, baked.canvas, drawX, drawY);
-            if (hasCozyChimney) {
+            if (!anchors) return;
+
+            // 1. Rippling country-authentic flags on Schools, City Halls, Post Offices & Civic Halls!
+            if (anchors.flags.length > 0 && atlas.fx_flag_wave_0) {
+              for (let fi = 0; fi < anchors.flags.length; fi++) {
+                const fl = anchors.flags[fi];
+                const fFrame = Math.floor(tSecNow * 4.5 + minX * 0.7 + fi) % 3;
+                k.drawSprite(`fx_flag_wave_${fFrame}`, Math.round(drawX + fl.x - 0.5), Math.round(drawY + fl.y - 1.5), 1);
+              }
+            }
+
+            // 2. Cozy curling chimney smoke rising straight out of real brick flues!
+            if (emitChimney) {
               const seedPhase = ((minX * 19 + minY * 31) % 100) / 100;
+              const ch = anchors.chimneys[0];
+              const chX = drawX + ch.x;
+              const chY = drawY + ch.y;
               for (let pIdx = 0; pIdx < 2; pIdx++) {
                 const prog = (tSecNow * 0.34 + seedPhase + pIdx * 0.5) % 1;
                 const smSpr = prog < 0.35 ? "fx_smoke_0" : prog < 0.7 ? "fx_smoke_1" : "fx_smoke_2";
-                const sx = Math.round(chimneyX + prog * 7 + Math.sin(prog * 6 + minX) * 1.5 - 4);
-                const sy = Math.round(chimneyY - prog * 18 - 4);
+                const sx = Math.round(chX + prog * 7 + Math.sin(prog * 6 + minX) * 1.5 - 4.5);
+                const sy = Math.round(chY - prog * 18 - 4);
                 const alpha = Math.sin(prog * Math.PI) * 0.65;
                 if (alpha > 0.05) {
                   k.drawSprite(smSpr, sx, sy, alpha);
                 }
+              }
+            }
+
+            // 3. Warm café/bakery aroma steam rising above downtown cafés!
+            if (anchors.cafeSteam.length > 0 && atlas.fx_cafe_steam_0) {
+              for (const st of anchors.cafeSteam) {
+                const stFrame = Math.floor(tSecNow * 3.2 + minX) % 3;
+                const bobY = Math.round(Math.sin(tSecNow * 2.5 + minY) * 1.2);
+                k.drawSprite(`fx_cafe_steam_${stFrame}`, Math.round(drawX + st.x - 4.5), Math.round(drawY + st.y - 9 + bobY), 0.78);
+              }
+            }
+
+            // 4. Twinkling vintage storefront marquee bulbs on cafés & corner markets!
+            if (anchors.shopGlow.length > 0 && atlas.fx_neon_open_0) {
+              const neonF = Math.floor(tSecNow * 2.6 + minX + minY) % 2;
+              for (const sg of anchors.shopGlow) {
+                k.drawSprite(`fx_neon_open_${neonF}`, Math.round(drawX + sg.x - 7), Math.round(drawY + sg.y - 3.5), 0.72);
+              }
+            }
+
+            // 5. Pulsing circular emergency wall lamps & rooftop beacons (Fire, Police, Hospital, Office)!
+            if (anchors.beacons.length > 0 && atlas.fx_beacon_red_0) {
+              for (let bi = 0; bi < anchors.beacons.length; bi++) {
+                const bc = anchors.beacons[bi];
+                const rate = bKind === "office_plaza" ? 1.8 : 4.2;
+                const bf = Math.floor(tSecNow * rate + minX + bi) % 2;
+                const key = bc.color === "blue" ? `fx_beacon_blue_${bf}` : `fx_beacon_red_${bf}`;
+                k.drawSprite(key, Math.round(drawX + bc.x - 6), Math.round(drawY + bc.y - 6), bf === 0 ? 0.92 : 0.6);
               }
             }
           },
@@ -5266,20 +5326,8 @@ async function boot() {
       drawables.push({
         sortY: depthOf(cs.ambX, cs.ambY + 8),
         draw: () => {
-          k.drawRect({
-            pos: k.vec2(ax - 8, ay + ambH - 12),
-            width: Math.round(ambW * 0.55),
-            height: 16,
-            color: strobeA,
-            opacity: 0.24,
-          });
-          k.drawRect({
-            pos: k.vec2(ax + Math.round(ambW * 0.45), ay + ambH - 12),
-            width: Math.round(ambW * 0.62),
-            height: 16,
-            color: strobeB,
-            opacity: 0.24,
-          });
+          k.drawSprite(flash === 0 ? "fx_strobe_red" : "fx_strobe_blue", ax - 4, ay + ambH - 11, 0.92);
+          k.drawSprite(flash === 0 ? "fx_strobe_blue" : "fx_strobe_red", ax + Math.round(ambW * 0.45), ay + ambH - 11, 0.92);
           k.drawSprite(ambSpr, ax, ay);
         },
       });
@@ -5294,13 +5342,7 @@ async function boot() {
       drawables.push({
         sortY: depthOf(cs.polX, cs.polY + 8),
         draw: () => {
-          k.drawRect({
-            pos: k.vec2(pxC - 8, pyC + polH - 10),
-            width: Math.round(polW + 16),
-            height: 15,
-            color: strobeB,
-            opacity: 0.24,
-          });
+          k.drawSprite(flash === 0 ? "fx_strobe_blue" : "fx_strobe_red", Math.round(cs.polX - 13), pyC + polH - 9, 0.92);
           k.drawSprite(polSpr, pxC, pyC);
           if (cs.polArrived && cs.phase !== "ambulance_out") {
             const bSpr = atlas.bubble_police_stop;
@@ -5321,13 +5363,8 @@ async function boot() {
       drawables.push({
         sortY: depthOf(cs.fireX, cs.fireY + 8),
         draw: () => {
-          k.drawRect({
-            pos: k.vec2(fxC - 8, fyC + fireH - 11),
-            width: Math.round(fireW + 16),
-            height: 16,
-            color: flash === 0 ? k.rgb(255, 58, 42) : k.rgb(255, 224, 120),
-            opacity: 0.22,
-          });
+          k.drawSprite(flash === 0 ? "fx_strobe_red" : "fx_strobe_gold", fxC - 2, fyC + fireH - 10, 0.9);
+          k.drawSprite(flash === 0 ? "fx_strobe_gold" : "fx_strobe_red", fxC + Math.round(fireW * 0.45), fyC + fireH - 10, 0.9);
           k.drawSprite(fireSpr, fxC, fyC);
           if (cs.fireArrived && cs.phase !== "ambulance_out") {
             const bSpr = atlas.bubble_fire_clear;
@@ -5372,17 +5409,11 @@ async function boot() {
         drawables.push({
           sortY: depthOf(cs.hitX, botTapeY + 4),
           draw: () => {
-            // Sizzling red highway road flares with warm crimson glow on asphalt!
+            // Sizzling red highway road flares with soft circular crimson glow on asphalt!
             const flareXs = [cs.tapeLeftX - 10, cs.tapeLeftX + 18, cs.tapeRightX + 10];
             for (const flx of flareXs) {
               if (flx <= curTapeX + 14) {
-                k.drawRect({
-                  pos: k.vec2(Math.round(flx - 6), botTapeY - 2),
-                  width: 14,
-                  height: 8,
-                  color: k.rgb(255, 68, 42),
-                  opacity: flareFrame === 0 ? 0.28 : 0.18,
-                });
+                k.drawSprite(`fx_beacon_red_${flareFrame}`, Math.round(flx - 6), botTapeY - 5, 0.85);
                 k.drawSprite(`road_flare_${flareFrame}`, Math.round(flx - 4), botTapeY - 3);
               }
             }
@@ -5553,6 +5584,9 @@ async function boot() {
             const bSpr = atlas.bubble_npc_yay;
             const bwLog = bSpr ? bSpr.width * (bSpr.__pixelScale || 0.5) : 26;
             k.drawSprite("bubble_npc_yay", Math.round(nx - bwLog / 2), ny - 34 + idleBob, 1, bbAngle, nx, ny + 4);
+          } else if (isTalkingNow && atlas.fx_chat_dots_0) {
+            const chatF = Math.floor(tSec * 4.5) % 3;
+            k.drawSprite(`fx_chat_dots_${chatF}`, nx - 6, ny - 33 + idleBob, 1, bbAngle, nx, ny + 4);
           } else if (isQuestTarget) {
             k.drawSprite("quest_bubble", nx - 5, ny - 34 + bubbleBob, 1, bbAngle, nx, ny + 4);
           } else if (isGreeting && !isTalkingNow) {
@@ -5584,6 +5618,9 @@ async function boot() {
         sortY: depthOf(footX, footY),
         draw: () => {
           k.drawSprite(chest.opened ? "chest_open" : "chest_closed", cx, cy, 1, bbAngle, footX, footY);
+          if (!chest.opened && Math.sin(tSec * 4 + chest.tileX) > 0.35) {
+            k.drawSprite("fx_sparkle_gold", cx + 8, cy - 2, 0.88, bbAngle, footX, footY);
+          }
           if (isQuestTarget) {
             k.drawSprite("quest_bubble", cx + 3, cy - 13 + bubbleBob, 1, bbAngle, footX, footY);
           }
@@ -5785,14 +5822,22 @@ async function boot() {
       const isEating = (loc.eatTimer || 0) > 0;
       const frame = isEating ? "eat" : String(Math.floor(loc.animTimer) % 2);
       const spr = `local_${loc.variant}_${loc.facing}_${frame}`;
+      const eatBob = isEating ? Math.round(Math.abs(Math.sin(tSec * 12 + loc.x)) * -1.5) : 0;
       const lxDraw = Math.round(loc.x - 12);
-      const lyDraw = Math.round(loc.y - 28);
+      const lyDraw = Math.round(loc.y - 28 + eatBob);
       const footX = Math.round(loc.x);
       const footY = Math.round(loc.y + 3);
       drawables.push({
         sortY: depthOf(footX, footY),
         draw: () => {
           k.drawSprite(spr, lxDraw, lyDraw, 1, bbAngle, footX, footY);
+          if (isEating) {
+            const yumF = Math.floor(tSec * 7 + loc.x) % 2;
+            const stF = Math.floor(tSec * 4 + loc.y) % 3;
+            const sideOff = loc.facing === "right" ? 5 : -11;
+            k.drawSprite(`fx_yum_sparkle_${yumF}`, footX + sideOff, lyDraw + 2, 0.92, bbAngle, footX, footY);
+            k.drawSprite(`fx_cafe_steam_${stF}`, footX + sideOff, lyDraw - 4, 0.65, bbAngle, footX, footY);
+          }
           if (loc.bubbleTimer > 0) {
             const bob = Math.round(Math.sin(tSec * 8 + loc.x) * 1.1);
             const bKey = loc.bubbleSprite || "bubble_local_0";
@@ -6114,6 +6159,15 @@ async function boot() {
       const ly = Math.round(cam.y + al.oy);
       const rot = Math.round(Math.sin(tSec * 2.5 + al.phase) * 35);
       k.drawSprite(al.sprite, lx, ly, isSnowClimate ? 0.88 : 0.78, rot);
+    }
+
+    // Soft twinkling golden-hour sunbeam motes / winter frost crystal glints drifting lazily!
+    for (const sm of ambientSunMotes) {
+      const mxP = Math.round(cam.x + sm.ox);
+      const myP = Math.round(cam.y + sm.oy);
+      const shimmer = 0.25 + 0.75 * Math.abs(Math.sin(tSec * 2.2 + sm.phase));
+      const smFrame = shimmer > 0.65 ? 0 : 1;
+      k.drawSprite(`fx_sun_mote_${smFrame}`, mxP, myP, shimmer * 0.7);
     }
 
     // Overhead flapping neighborhood songbirds / coastal gulls with subtle distant ground shadows!

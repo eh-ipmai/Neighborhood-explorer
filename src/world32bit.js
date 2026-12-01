@@ -13,6 +13,7 @@
  */
 
 import { upgradeItemsAndFxTo32Bit } from "./items32bit.js";
+import { resolveCountryFlag } from "./biomes.js";
 
 function makeHdCanvas(w, h) {
   const canvas = document.createElement("canvas");
@@ -2563,6 +2564,272 @@ export function upgradeAtlasTo32Bit(sprites, P, biomeConfig = null) {
     px(ctx, 5, 5, 4, 4, "#fff28a");
     px(ctx, 6, 6, 2, 2, "#ffffff");
     sprites.fx_dizzy_star = canvas;
+  }
+
+  // =========================================================================
+  // 8. 2x HD ANIMATED BUILDING DETAILS, WALK SIGNALS, NPC EMOTES & ATMOSPHERE
+  // =========================================================================
+
+  // 2x HD Glowing Green WALK Crosswalk Signal Post (36x48 native -> 18x24 logical)
+  for (let bright = 0; bright < 2; bright++) {
+    const { canvas, ctx } = makeHdCanvas(36, 48);
+    const O = "#1d2228";
+    ditherShadowEllipse(ctx, 26, 43, 6, 2.2);
+    // Steel pole + pedestal flange
+    px(ctx, 22, 40, 10, 4, O);
+    px(ctx, 23, 41, 8, 2, "#808c9e");
+    px(ctx, 24, 11, 6, 31, O);
+    px(ctx, 25, 12, 4, 29, "#9aa6b8");
+    px(ctx, 25, 12, 2, 29, "#dce4ee");
+    // Curved overhanging arm
+    px(ctx, 10, 9, 18, 4, O);
+    px(ctx, 11, 10, 16, 2, "#c6d0de");
+    // Soft circular emerald glow aura around signal face
+    pxEllipse(ctx, 13, 22, bright ? 12 : 9, bright ? 10 : 8, bright ? "rgba(110, 255, 155, 0.28)" : "rgba(59, 224, 108, 0.16)");
+    // Signal housing box
+    px(ctx, 2, 14, 22, 16, O);
+    px(ctx, 4, 16, 18, 12, "#122018");
+    const glow = bright ? "#96ffb0" : "#3be06c";
+    const hi = bright ? "#ffffff" : "#b8ffd0";
+    // Crisp walking pedestrian icon + lit bars
+    px(ctx, 8, 18, 3, 2, hi);
+    px(ctx, 8, 20, 3, 4, glow);
+    px(ctx, 6, 21, 2, 2, glow);
+    px(ctx, 11, 21, 2, 2, glow);
+    px(ctx, 7, 24, 2, 3, glow);
+    px(ctx, 10, 24, 2, 3, glow);
+    px(ctx, 15, 18, 4, 2, glow);
+    px(ctx, 15, 22, 5, 2, glow);
+    px(ctx, 15, 25, 3, 1, hi);
+    sprites[`walk_signal_${bright}`] = canvas;
+  }
+
+  // 3-Frame Country-Authentic Rippling 2x HD Flag Overlay (22x18 native -> 11x9 logical)
+  // Aligns cleanly over civic/school/city-hall flagpoles with sinusoidal cloth wave!
+  {
+    const flagSpec = resolveCountryFlag(biomeConfig?.countryCode || "", biomeConfig);
+    const layout = flagSpec.layout || "us_stars";
+    const sampleFlagPixel = (u, v) => {
+      // u in [0..17], v in [0..11]
+      if (layout === "israel") {
+        if (v >= 2 && v <= 3) return flagSpec.stripe;
+        if (v >= 8 && v <= 9) return flagSpec.stripe;
+        const dx = Math.abs(u - 8.5);
+        const dy = Math.abs(v - 5.5);
+        if ((dx <= 2 && dy <= 2) && (dx + dy <= 2.6 || (dx <= 1.6 && dy <= 1.2))) {
+          return dx <= 0.6 && dy <= 0.6 ? flagSpec.bg : flagSpec.stripe;
+        }
+        return flagSpec.bg;
+      }
+      if (layout === "v_tricolor") {
+        return u < 6 ? flagSpec.c1 : u < 12 ? flagSpec.c2 : flagSpec.c3;
+      }
+      if (layout === "h_tricolor") {
+        return v < 4 ? flagSpec.c1 : v < 8 ? flagSpec.c2 : flagSpec.c3;
+      }
+      if (layout === "bicolor") {
+        return v < 6 ? flagSpec.top : flagSpec.bot;
+      }
+      if (layout === "nordic_cross") {
+        if (Math.abs(u - 6) <= 1 || Math.abs(v - 5.5) <= 1) return flagSpec.cross;
+        if (flagSpec.border && (Math.abs(u - 6) <= 2 || Math.abs(v - 5.5) <= 2)) return flagSpec.border;
+        return flagSpec.bg;
+      }
+      if (layout === "union_jack" || layout === "commonwealth_uk") {
+        if (layout === "commonwealth_uk" && (u >= 9 || v >= 6)) {
+          if (u === 13 && v === 8) return flagSpec.star || "#ffffff";
+          return flagSpec.bg;
+        }
+        if (Math.abs(u - 8.5) <= 1 || Math.abs(v - 5.5) <= 1) return flagSpec.red;
+        if (Math.abs(u - 8.5) <= 2 || Math.abs(v - 5.5) <= 2) return flagSpec.white;
+        return flagSpec.bg;
+      }
+      if (layout === "japan") {
+        return Math.hypot(u - 8.5, v - 5.5) <= 3.1 ? flagSpec.disc : flagSpec.bg;
+      }
+      if (layout === "canada") {
+        if (u < 4 || u >= 14) return flagSpec.side;
+        if (Math.hypot(u - 8.5, v - 5.5) <= 2.3) return flagSpec.leaf;
+        return flagSpec.center;
+      }
+      if (layout === "swiss_cross") {
+        if ((Math.abs(u - 8.5) <= 1 && v >= 2 && v <= 9) || (Math.abs(v - 5.5) <= 1 && u >= 5 && u <= 12)) {
+          return flagSpec.cross;
+        }
+        return flagSpec.bg;
+      }
+      if (layout === "brazil") {
+        if (Math.hypot(u - 8.5, v - 5.5) <= 2.2) return flagSpec.globe;
+        if (Math.abs(u - 8.5) / 6 + Math.abs(v - 5.5) / 4.2 <= 1) return flagSpec.diamond;
+        return flagSpec.bg;
+      }
+      if (layout === "greece") {
+        if (u < 7 && v < 6) {
+          return u === 3 || v === 3 ? flagSpec.b : flagSpec.a;
+        }
+        return Math.floor(v / 2) % 2 === 0 ? flagSpec.a : flagSpec.b;
+      }
+      if (layout === "spain") {
+        return v < 3 || v >= 9 ? flagSpec.top : flagSpec.mid;
+      }
+      if (layout === "eu") {
+        const d = Math.hypot(u - 8.5, v - 5.5);
+        if (d >= 2.8 && d <= 4.0 && ((u + v) & 1) === 0) return flagSpec.star;
+        return flagSpec.bg;
+      }
+      // Default: US Stars & Stripes (or stripe+canton flags)
+      if (u < 8 && v < 6) {
+        return (u % 2 === 1 && v % 2 === 1) ? (flagSpec.star || "#fff8dc") : (flagSpec.canton || "#1f3d7a");
+      }
+      return Math.floor(v / 2) % 2 === 0 ? (flagSpec.a || "#d9362e") : (flagSpec.b || "#f7f3e8");
+    };
+
+    for (let f = 0; f < 3; f++) {
+      const { canvas, ctx } = makeHdCanvas(22, 18);
+      const O = "#291a18";
+      const phase = (f / 3) * Math.PI * 2;
+      for (let u = 0; u < 18; u++) {
+        // Hoist edge (u=0) stays pinned to pole; fly end ripples cleanly +-1..2px!
+        const amp = Math.min(1, u / 7) * 1.45;
+        const dy = Math.round(Math.sin(phase - u * 0.48) * amp);
+        const yTop = 3 + dy;
+        px(ctx, 1 + u, yTop - 1, 1, 14, O);
+        for (let v = 0; v < 12; v++) {
+          px(ctx, 1 + u, yTop + v, 1, 1, sampleFlagPixel(u, v));
+        }
+        // Subtle cloth-fold lighting wave across flag surface!
+        const fold = Math.cos(phase - u * 0.48);
+        if (u > 2 && fold > 0.52) {
+          px(ctx, 1 + u, yTop, 1, 12, "rgba(255, 255, 255, 0.16)");
+        } else if (u > 2 && fold < -0.52) {
+          px(ctx, 1 + u, yTop, 1, 12, "rgba(20, 16, 24, 0.16)");
+        }
+      }
+      px(ctx, 19, 3 + Math.round(Math.sin(phase - 17 * 0.48) * 1.45), 1, 12, O);
+      sprites[`fx_flag_wave_${f}`] = canvas;
+    }
+  }
+
+  // 3-Frame Cozy Curling Café / Bakery Aroma Steam Wisps (18x22 native -> 9x11 logical)
+  for (let f = 0; f < 3; f++) {
+    const { canvas, ctx } = makeHdCanvas(18, 22);
+    const shift = f === 0 ? 0 : f === 1 ? 1 : -1;
+    pxEllipse(ctx, 6 + shift, 16 - f * 2, 2.4, 2.2, "rgba(255, 248, 232, 0.62)");
+    pxEllipse(ctx, 8 - shift, 10 - f * 2, 2.6, 2.2, "rgba(255, 244, 218, 0.48)");
+    pxEllipse(ctx, 10 + shift, 5, 2.2, 1.8, "rgba(255, 250, 236, 0.30)");
+    px(ctx, 6 + shift, 15 - f * 2, 2, 1, "rgba(255, 255, 255, 0.78)");
+    sprites[`fx_cafe_steam_${f}`] = canvas;
+  }
+
+  // 2-Frame Warm Twinkling Vintage Storefront Marquee Glow (28x14 native -> 14x7 logical)
+  for (let f = 0; f < 2; f++) {
+    const { canvas, ctx } = makeHdCanvas(28, 14);
+    pxEllipse(ctx, 14, 7, 12, 5, f === 0 ? "rgba(255, 224, 118, 0.24)" : "rgba(255, 238, 156, 0.34)");
+    for (let bx = 3; bx <= 24; bx += 4) {
+      const lit = ((bx / 4 + f) & 1) === 0;
+      px(ctx, bx, 2, 2, 2, lit ? "#fff9c4" : "#f0b43c");
+      px(ctx, bx, 10, 2, 2, !lit ? "#fff9c4" : "#f0b43c");
+    }
+    sprites[`fx_neon_open_${f}`] = canvas;
+  }
+
+  // 2-Frame Circular Radial Emergency Wall Beacons (Fire Station / Hospital red, Police blue!)
+  for (const [key, outer, mid, core] of [
+    ["fx_beacon_red", "rgba(255, 58, 48, 0.22)", "rgba(255, 96, 74, 0.46)", "#fff0d6"],
+    ["fx_beacon_blue", "rgba(56, 152, 255, 0.22)", "rgba(104, 194, 255, 0.46)", "#e8f8ff"],
+  ]) {
+    for (let f = 0; f < 2; f++) {
+      const { canvas, ctx } = makeHdCanvas(24, 24);
+      const r = f === 0 ? 10 : 7.5;
+      pxEllipse(ctx, 12, 12, r, r, outer);
+      pxEllipse(ctx, 12, 12, r * 0.58, r * 0.58, mid);
+      if (f === 0) {
+        px(ctx, 11, 11, 2, 2, core);
+        px(ctx, 12, 8, 1, 8, "rgba(255, 255, 255, 0.42)");
+        px(ctx, 8, 12, 8, 1, "rgba(255, 255, 255, 0.42)");
+      }
+      sprites[`${key}_${f}`] = canvas;
+    }
+  }
+
+  // Soft Elliptical Asphalt Emergency Strobe Pools (replaces blocky drawRect strobes in emergency scene!)
+  for (const [key, outer, inner] of [
+    ["fx_strobe_red", "rgba(255, 52, 52, 0.22)", "rgba(255, 110, 88, 0.24)"],
+    ["fx_strobe_blue", "rgba(52, 148, 255, 0.22)", "rgba(116, 200, 255, 0.24)"],
+    ["fx_strobe_gold", "rgba(255, 212, 92, 0.20)", "rgba(255, 240, 152, 0.24)"],
+  ]) {
+    const { canvas, ctx } = makeHdCanvas(52, 26);
+    pxEllipse(ctx, 26, 13, 24, 11, outer);
+    pxEllipse(ctx, 26, 13, 14, 6.5, inner);
+    sprites[key] = canvas;
+  }
+
+  // 3-Frame Classic RPG Animated Talking Dots Bubble ('• • •') for actively chatting NPCs!
+  for (let f = 0; f < 3; f++) {
+    const { canvas, ctx } = makeHdCanvas(26, 18);
+    const O = "#291a18";
+    px(ctx, 3, 1, 20, 12, O);
+    px(ctx, 1, 3, 24, 8, O);
+    px(ctx, 10, 13, 6, 2, O);
+    px(ctx, 12, 15, 2, 2, O);
+    px(ctx, 3, 2, 20, 10, "#fff8e8");
+    px(ctx, 2, 3, 22, 8, "#fff8e8");
+    px(ctx, 4, 2, 18, 2, "#ffffff");
+    px(ctx, 11, 12, 4, 2, "#fff8e8");
+    for (let d = 0; d < 3; d++) {
+      const dx = 6 + d * 6;
+      const dy = d === f ? 5 : 6;
+      px(ctx, dx, dy, 2, 2, d === f ? "#d95b26" : "#6e5548");
+    }
+    sprites[`fx_chat_dots_${f}`] = canvas;
+  }
+
+  // 2-Frame Cheerful Tasting Sparkle (for Friendly Locals sipping/snacking & happy critters!)
+  for (let f = 0; f < 2; f++) {
+    const { canvas, ctx } = makeHdCanvas(18, 16);
+    const aCol = f === 0 ? "#ffe066" : "#ff94b8";
+    const bCol = f === 0 ? "#ff94b8" : "#ffe066";
+    // Left tiny sparkle
+    px(ctx, 4, 4, 2, 6, aCol);
+    px(ctx, 2, 6, 6, 2, aCol);
+    px(ctx, 4, 6, 2, 2, "#ffffff");
+    // Right tiny sparkle
+    px(ctx, 13, 2 + f * 2, 2, 5, bCol);
+    px(ctx, 11, 4 + f * 2, 6, 2, bCol);
+    px(ctx, 13, 4 + f * 2, 2, 1, "#ffffff");
+    sprites[`fx_yum_sparkle_${f}`] = canvas;
+  }
+
+  // 2-Frame Biome-Matched Fluttering Grass Blades (kicked up when running across lawns & parks!)
+  const bladeMid = hasSnowGround ? "#dceefc" : P.grassLight || "#7bc24e";
+  const bladeDark = hasSnowGround ? "#9ec7eb" : P.grassDark || "#38702d";
+  for (let f = 0; f < 2; f++) {
+    const { canvas, ctx } = makeHdCanvas(12, 12);
+    if (f === 0) {
+      px(ctx, 3, 3, 2, 6, bladeDark);
+      px(ctx, 4, 2, 2, 5, bladeMid);
+      px(ctx, 7, 5, 2, 4, bladeMid);
+    } else {
+      px(ctx, 2, 5, 6, 2, bladeDark);
+      px(ctx, 3, 4, 5, 2, bladeMid);
+      px(ctx, 7, 2, 2, 3, bladeMid);
+    }
+    sprites[`fx_grass_blade_${f}`] = canvas;
+  }
+
+  // 2-Frame Warm Golden-Hour Floating Sunbeam Motes (or Sparkling Frost Glints in Winter!)
+  const moteOuter = hasSnowGround ? "rgba(210, 238, 255, 0.34)" : "rgba(255, 224, 128, 0.30)";
+  const moteMid = hasSnowGround ? "#e8f6ff" : "#fff2b3";
+  for (let f = 0; f < 2; f++) {
+    const { canvas, ctx } = makeHdCanvas(14, 14);
+    pxEllipse(ctx, 7, 7, f === 0 ? 5.2 : 3.6, f === 0 ? 5.2 : 3.6, moteOuter);
+    px(ctx, 6, 6, 2, 2, moteMid);
+    if (f === 0) {
+      px(ctx, 6, 4, 2, 6, "rgba(255, 255, 255, 0.5)");
+      px(ctx, 4, 6, 6, 2, "rgba(255, 255, 255, 0.5)");
+      px(ctx, 6, 6, 2, 2, "#ffffff");
+    }
+    sprites[`fx_sun_mote_${f}`] = canvas;
   }
 
   // Upgrade all 19 pickup items, collectibles, 5-frame sword swings, interaction FX & graveyard props to 2x HD!
