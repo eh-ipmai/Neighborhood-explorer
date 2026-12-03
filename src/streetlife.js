@@ -1693,6 +1693,7 @@ export function findNearbyStreetLife(streetLife, px, py, maxDistPx = 28) {
     }
   }
   for (const cr of streetLife.critters || []) {
+    if (cr.caught) continue;
     const d = Math.hypot(px - cr.x, py - cr.y);
     if (d <= maxDistPx && (!best || d < best.dist)) {
       best = { kind: cr.kind, target: cr, dist: d };
@@ -1766,7 +1767,7 @@ export function findNearbySnackTarget(streetLife, px, py, maxDistPx = 72) {
     }
   }
   for (const cr of streetLife.critters || []) {
-    if (cr.fleeTimer > 0 || (cr.munchTimer || 0) > 0 || (cr.fedTimer || 0) > 0) continue;
+    if (cr.caught || cr.fleeTimer > 0 || (cr.munchTimer || 0) > 0 || (cr.fedTimer || 0) > 0) continue;
     if (cr.canFeed === false || CRITTER_ARCHETYPES[cr.kind]?.canFeed === false) continue;
     const d = Math.hypot(px - cr.x, py - cr.y);
     if (d <= maxDistPx && (!best || d < best.dist)) {
@@ -2183,7 +2184,7 @@ export function checkStreetLifeContact(
 
   // Wild squirrels, prowling cats & runaway leash-trailing dogs act as nimble neighborhood enemies like turkeys!
   for (const cr of streetLife.critters || []) {
-    if (cr.fleeTimer > 0 || (cr.munchTimer || 0) > 0 || (cr.fedTimer || 0) > 0) continue;
+    if (cr.caught || cr.fleeTimer > 0 || (cr.munchTimer || 0) > 0 || (cr.fedTimer || 0) > 0) continue;
     const arch = CRITTER_ARCHETYPES[cr.kind];
     const dx = px - cr.x;
     const dy = py - cr.y;
@@ -2472,6 +2473,7 @@ export function updateStreetLife(
 
   // --- 1b. Update Wild Squirrels, Prowling Cats & Runaway Dogs (with trailing leashes!) ---
   for (const cr of streetLife.critters || []) {
+    if (cr.caught) continue;
     const dist = Math.hypot(px - cr.x, py - cr.y);
     if (dist > 420) continue;
 
@@ -3182,6 +3184,7 @@ export function performSwordAttack(
     }
   }
   for (const cr of streetLife.critters || []) {
+    if (cr.caught) continue;
     const dArc = Math.hypot(cr.x - arcX, cr.y - arcY);
     const dSelf = Math.hypot(cr.x - px, cr.y - py);
     if (dArc <= animalReach || dSelf <= 30) {
@@ -3306,7 +3309,7 @@ export function performSiddurDispel(
   }
 
   for (const cr of streetLife.critters || []) {
-    if (cr.fleeTimer > 0) continue;
+    if (cr.caught || cr.fleeTimer > 0) continue;
     const dx = cr.x - px;
     const dy = cr.y - py;
     const dist = Math.hypot(dx, dy);
@@ -3350,4 +3353,129 @@ export function performSiddurDispel(
           ? `📖 Peace! Your Pocket Prayer Book peacefully calmed ${dispelledCount} spooky ${dispelledCount === 1 ? "foe" : "foes"} in a wave of light!`
           : "📖 Peace! A warm golden blessing shimmered around you!",
   };
+}
+
+export const DOG_NAMES = [
+  "Biscuit",
+  "Waffles",
+  "Mochi",
+  "Peanut",
+  "Buddy",
+  "Clover",
+  "Noodle",
+  "Scout",
+  "Milo",
+  "Poppy",
+  "Cinnamon",
+  "Ziggy",
+  "Maple",
+  "Pippin",
+  "Barnaby",
+  "Sunny",
+];
+
+export const DOG_PERSONALITIES = [
+  "Loves belly rubs & tennis balls!",
+  "Zooms down sidewalks with a wagging tail!",
+  "Super friendly & always hunting for pretzels!",
+  "Master of fetching sticks at the park!",
+  "Gives enthusiastic puppy kisses to neighbors!",
+  "Naps in sunny patches after big walks!",
+  "Chases falling leaves & floating bubbles!",
+  "Best sidewalk buddy in the neighborhood!",
+];
+
+/**
+ * Build a charming deterministic rescued-pup profile from a loose dog critter.
+ */
+export function buildCaughtDogProfile(dog) {
+  const rawId = String(dog?.id || "dog_0");
+  let num = 0;
+  for (let i = 0; i < rawId.length; i++) {
+    num = (num * 31 + rawId.charCodeAt(i)) >>> 0;
+  }
+  const variant = dog?.variant === 1 ? 1 : 0;
+  return {
+    id: rawId,
+    name: DOG_NAMES[num % DOG_NAMES.length],
+    breed: variant === 1 ? "Spotted Pup" : "Golden Pup",
+    variant,
+    personality: DOG_PERSONALITIES[(num >> 3) % DOG_PERSONALITIES.length],
+    x: dog?.x || 0,
+    y: dog?.y || 0,
+  };
+}
+
+/**
+ * Find the closest uncaught loose dog within net-catching range so the Net button can highlight!
+ */
+export function findNearbyCatchableDog(streetLife, px, py, maxDistPx = 60) {
+  if (!streetLife) return null;
+  let best = null;
+  for (const cr of streetLife.critters || []) {
+    if (cr.kind !== "dog" || cr.caught) continue;
+    const d = Math.hypot(px - cr.x, py - cr.y);
+    if (d <= maxDistPx && (!best || d < best.dist)) {
+      best = { kind: "dog", target: cr, dist: d };
+    }
+  }
+  return best;
+}
+
+/**
+ * Swing the starter Pup-Catching Net in front of the explorer to safely catch any loose runaway dogs!
+ */
+export function performNetCatch(streetLife, playerState, { reachPx = 46 } = {}) {
+  if (!streetLife || !playerState) return { caughtCount: 0, caughtDogs: [], toast: "" };
+  const px = playerState.x;
+  const py = playerState.y;
+  const fx = playerState.facing === "right" ? 1 : playerState.facing === "left" ? -1 : 0;
+  const fy = playerState.facing === "down" ? 1 : playerState.facing === "up" ? -1 : 0;
+  const arcX = px + fx * 16;
+  const arcY = py + fy * 16;
+
+  const caughtDogs = [];
+  for (const cr of streetLife.critters || []) {
+    if (cr.kind !== "dog" || cr.caught) continue;
+    const dArc = Math.hypot(cr.x - arcX, cr.y - arcY);
+    const dSelf = Math.hypot(cr.x - px, cr.y - py);
+    if (dArc <= reachPx || dSelf <= 30) {
+      cr.caught = true;
+      cr.fleeTimer = 0;
+      cr.alertTimer = 0;
+      cr.bubbleSprite = "bubble_dog_caught";
+      cr.bubbleTimer = 1.8;
+      caughtDogs.push(buildCaughtDogProfile(cr));
+    }
+  }
+
+  let toast = "";
+  if (caughtDogs.length === 1) {
+    const pup = caughtDogs[0];
+    toast = `🥅 GOTCHA! Safely caught ${pup.name} (${pup.breed})! Added to your 🐕 Dog Inventory! (+15 XP, +2 coins)`;
+  } else if (caughtDogs.length > 1) {
+    toast = `🥅 AMAZING CATCH! Safely rescued ${caughtDogs.length} loose pups into your 🐕 Dog Inventory!`;
+  }
+
+  return {
+    caughtCount: caughtDogs.length,
+    caughtDogs,
+    toast,
+  };
+}
+
+/**
+ * Mark already-rescued dog IDs (from saved Dog Inventory) as caught in streetLife on load.
+ */
+export function syncCaughtDogs(streetLife, caughtDogs = []) {
+  if (!streetLife || !Array.isArray(caughtDogs) || caughtDogs.length === 0) return 0;
+  const idSet = new Set(caughtDogs.map((d) => (typeof d === "string" ? d : d?.id)).filter(Boolean));
+  let count = 0;
+  for (const cr of streetLife.critters || []) {
+    if (cr.kind === "dog" && idSet.has(cr.id)) {
+      cr.caught = true;
+      count++;
+    }
+  }
+  return count;
 }

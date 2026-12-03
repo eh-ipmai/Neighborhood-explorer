@@ -486,6 +486,23 @@ export function playPoliceWhistleSfx() {
   }, 240);
 }
 
+/** Airy retro Pup-Catching Net swoosh SFX! */
+export function playNetSwooshSfx() {
+  zzfx(0.055, 0.06, 360, 0.005, 0.04, 0.11, 3, 1.0, 2.2, 0.15);
+  playTone({ freq: 340, endFreq: 690, duration: 0.11, type: "triangle", volume: 0.042 });
+}
+
+/** Joyful happy puppy bark + SNES rescue arpeggio when you safely catch a loose dog! */
+export function playDogCatchFanfareSfx() {
+  playDogBark();
+  const chord = [523.25, 659.25, 783.99, 1046.5];
+  chord.forEach((freq, idx) => {
+    setTimeout(() => {
+      playTone({ freq, duration: 0.11, type: "triangle", volume: 0.055 });
+    }, 150 + idx * 65);
+  });
+}
+
 /** Funny nasal retro megaphone protestor chant squawk! */
 export function playProtestorShout() {
   zzfx(0.055, 0.06, 260, 0.005, 0.03, 0.09, 2, 1.2, 0.9, 0.18);

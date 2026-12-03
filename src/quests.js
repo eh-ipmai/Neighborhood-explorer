@@ -72,6 +72,7 @@ export const ITEM_CATALOG = {
   outfit_link: { name: "Hero of Hyrule (Link) Outfit", icon: "🗡️", sprite: "item_sword", desc: "Quest-earned Legend of Zelda Link tunic, cap & shield — press O to wear it!" },
   golden_d20: { name: "Golden D20", icon: "🎲", sprite: "item_d20", desc: "Found in Home Base's secret upstairs reading nook! Roll for lucky bonus coins!" },
   bag_of_holding: { name: "Bag of Holding", icon: "🎒", sprite: "item_bag", desc: "Earned in the D&D Basement! Expands your snack pocket up to 12 snacks!" },
+  pup_net: { name: "Pup-Catching Net", icon: "🥅", sprite: "item_net", desc: "Starter rescue net — press U or tap Net near loose dogs to safely catch them for your Dog Inventory!" },
 };
 
 const ALL_OUTFIT_ORDER = ["polo", "baseball", "wetsuit", "link"];
@@ -443,7 +444,8 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
     snacks: 3,
     discoveredLandmarks: new Set(["home_base"]),
     claimedLandmarkRewards: new Set(),
-    inventory: new Set(["folded_map"]),
+    inventory: new Set(["folded_map", "pup_net"]),
+    caughtDogs: [],
     openedHomeSecrets: new Set(),
     completedQuests: new Set(),
     activeQuestId: quests[0]?.id || null,
@@ -481,6 +483,20 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
       }
       if (Array.isArray(saved.inventory)) {
         state.inventory = new Set(saved.inventory);
+      }
+      // Every explorer starts with the Pup-Catching Net (including legacy saves!)
+      state.inventory.add("pup_net");
+      if (Array.isArray(saved.caughtDogs)) {
+        state.caughtDogs = saved.caughtDogs
+          .filter((d) => d && typeof d.id === "string" && typeof d.name === "string")
+          .map((d) => ({
+            id: d.id,
+            name: d.name,
+            breed: d.breed || "Friendly Pup",
+            variant: d.variant === 1 ? 1 : 0,
+            personality: d.personality || "Loves belly rubs & neighborhood walks!",
+            caughtAt: typeof d.caughtAt === "number" ? d.caughtAt : Date.now(),
+          }));
       }
       if (Array.isArray(saved.completedQuests)) {
         state.completedQuests = new Set(saved.completedQuests);
@@ -561,6 +577,7 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
           discoveredLandmarks: [...state.discoveredLandmarks],
           claimedLandmarkRewards: [...state.claimedLandmarkRewards],
           inventory: [...state.inventory],
+          caughtDogs: state.caughtDogs,
           completedQuests: [...state.completedQuests],
           activeQuestId: state.activeQuestId,
           activeStepIndex: state.activeStepIndex,
@@ -588,7 +605,8 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
     state.openedHomeSecrets = new Set();
     state.discoveredLandmarks = new Set(["home_base"]);
     state.claimedLandmarkRewards = new Set();
-    state.inventory = new Set(["folded_map"]);
+    state.inventory = new Set(["folded_map", "pup_net"]);
+    state.caughtDogs = [];
     state.completedQuests = new Set();
     state.activeQuestId = quests[0]?.id || null;
     state.activeStepIndex = 0;
@@ -1097,6 +1115,35 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
     return state.heroOutfit;
   }
 
+  function hasPupNet() {
+    return state.inventory.has("pup_net");
+  }
+
+  function getCaughtDogs() {
+    return [...state.caughtDogs];
+  }
+
+  function addCaughtDog(dogProfile) {
+    if (!dogProfile || !dogProfile.id) return { added: false, dog: null, totalCaught: state.caughtDogs.length };
+    const existing = state.caughtDogs.find((d) => d.id === dogProfile.id);
+    if (existing) {
+      return { added: false, dog: existing, totalCaught: state.caughtDogs.length };
+    }
+    const entry = {
+      id: dogProfile.id,
+      name: dogProfile.name || "Friendly Pup",
+      breed: dogProfile.breed || (dogProfile.variant === 1 ? "Spotted Pup" : "Golden Pup"),
+      variant: dogProfile.variant === 1 ? 1 : 0,
+      personality: dogProfile.personality || "Loves belly rubs & neighborhood walks!",
+      caughtAt: Date.now(),
+    };
+    state.caughtDogs.push(entry);
+    state.safetyXP += 15;
+    state.coins += 2;
+    save();
+    return { added: true, dog: entry, totalCaught: state.caughtDogs.length };
+  }
+
   return {
     state,
     npcs,
@@ -1137,6 +1184,9 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
     hasSiddur,
     hasPrayerBook: hasSiddur,
     hasLantern,
+    hasPupNet,
+    getCaughtDogs,
+    addCaughtDog,
     getMaxSnacks,
     hasSnack,
     addSnacks,

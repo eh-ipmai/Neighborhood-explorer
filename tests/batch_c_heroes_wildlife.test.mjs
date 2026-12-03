@@ -20,13 +20,18 @@ import {
   checkStreetLifeContact,
   findNearbyStreetLife,
   findNearbySnackTarget,
+  findNearbyCatchableDog,
   tossSnackAtAnimal,
   interactWithStreetLife,
   bustCartoonBandit,
   performSwordAttack,
   performSiddurDispel,
+  performNetCatch,
+  syncCaughtDogs,
   getRegionalStreetChants,
 } from "../src/streetlife.js";
+import { createQuestSystem } from "../src/quests.js";
+import { upgradeItemsAndFxTo32Bit } from "../src/items32bit.js";
 import { buildParkFeatures } from "../src/parks.js";
 import { getNeighborhoodMeta } from "../src/neighborhood_meta.js";
 import { BIOME_PRESETS, isMosquitoSeasonForBiome, applySeasonToBiomeConfig } from "../src/biomes.js";
@@ -55,6 +60,7 @@ function installMockCanvasDom() {
             save() {},
             restore() {},
             translate() {},
+            rotate() {},
             scale() {},
             drawImage() {},
           };
@@ -428,4 +434,68 @@ test("Opt-in Caper Mode spawns Cartoon Snack Bandits & Patrol Officers with 0 he
   bandit2.bustedTimer = 0;
   const sidRes = performSiddurDispel(caperSl, { x: bandit2.x - 20, y: bandit2.y });
   assert.equal(sidRes.bustedBandits.length, 1);
+});
+
+test("Players start with Pup-Catching Net, catch loose dogs cleanly, and persist rescued pups in Dog Inventory", () => {
+  const map = makeSyntheticParkMap({ biome: "temperate_green", season: "fall" });
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+
+  // 1. Starter inventory always includes pup_net and empty caughtDogs list
+  const qs = createQuestSystem({ landmarks: [], quests: [], worldMap: map, storage: mockStorage });
+  assert.equal(qs.hasPupNet(), true, "explorer must start with the Pup-Catching Net");
+  assert.ok(qs.state.inventory.has("pup_net"));
+  assert.equal(qs.getCaughtDogs().length, 0);
+
+  // 2. Catching a loose dog via performNetCatch marks it caught, removes hazard, and adds it to Dog Inventory
+  const sl = buildStreetLife(map);
+  assert.ok(sl.dogs.length >= 1, "map should spawn at least 1 loose runaway dog");
+  const dog = sl.dogs[0];
+  const nearDog = findNearbyCatchableDog(sl, dog.x - 18, dog.y, 60);
+  assert.equal(nearDog?.target?.id, dog.id);
+
+  const catchRes = performNetCatch(sl, { x: dog.x - 18, y: dog.y, facing: "right" }, { reachPx: 48 });
+  assert.equal(catchRes.caughtCount, 1);
+  assert.equal(dog.caught, true, "caught dog should be marked caught");
+  assert.equal(findNearbyCatchableDog(sl, dog.x, dog.y, 24)?.target?.id === dog.id, false, "already-caught dog must not re-match");
+  assert.equal(checkStreetLifeContact({ ...sl, critters: [dog], turkeys: [], spookyChars: [] }, { x: dog.x, y: dog.y, hurtTimer: 0 }), null, "caught dog must no longer hurt player");
+
+  const added = qs.addCaughtDog(catchRes.caughtDogs[0]);
+  assert.equal(added.added, true);
+  assert.equal(qs.getCaughtDogs().length, 1);
+  assert.equal(qs.getCaughtDogs()[0].id, dog.id);
+  assert.ok(qs.getCaughtDogs()[0].name.length > 0);
+  assert.equal(qs.state.safetyXP, 15);
+  assert.equal(qs.state.coins, 2);
+
+  // 3. Reloading save restores caughtDogs & syncCaughtDogs hides already-rescued pups
+  const reloaded = createQuestSystem({ landmarks: [], quests: [], worldMap: map, storage: mockStorage });
+  assert.equal(reloaded.hasPupNet(), true);
+  assert.equal(reloaded.getCaughtDogs().length, 1);
+  assert.equal(reloaded.getCaughtDogs()[0].name, added.dog.name);
+  const freshSl = buildStreetLife(map);
+  const synced = syncCaughtDogs(freshSl, reloaded.getCaughtDogs());
+  assert.equal(synced, 1);
+  assert.equal(freshSl.dogs.find((d) => d.id === dog.id)?.caught, true);
+
+  // 4. 2x HD item_net and directional fx_net_sweep sprites + bubble_dog_caught bake cleanly
+  const cleanup = installMockCanvasDom();
+  try {
+    const itemSprites = {};
+    upgradeItemsAndFxTo32Bit(itemSprites);
+    assert.ok(itemSprites.item_net, "missing 2x HD item_net");
+    assert.equal(itemSprites.item_net.__pixelScale, 0.5);
+    for (const dir of ["right", "left", "down", "up"]) {
+      assert.ok(itemSprites[`fx_net_sweep_${dir}`], `missing fx_net_sweep_${dir}`);
+      assert.equal(itemSprites[`fx_net_sweep_${dir}`].__pixelScale, 0.5);
+    }
+    const streetSprites = bake32BitStreetLifeSprites(["MORE SNACKS!"]);
+    assert.ok(streetSprites.bubble_dog_caught, "missing bubble_dog_caught");
+  } finally {
+    cleanup();
+  }
 });

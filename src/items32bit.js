@@ -665,6 +665,85 @@ export function upgradeItemsAndFxTo32Bit(sprites) {
     sprites.item_bag = canvas;
   }
 
+  // 19) Starter Pup-Catching Net (wooden pole, golden hoop rim, soft sky-white crosshatched mesh!)
+  {
+    const { canvas, ctx } = makeHdCanvas(32, 32);
+    pxEllipse(ctx, 18, 13, 11, 10, "rgba(130, 224, 255, 0.24)");
+    // Long angled warm-oak wooden handle
+    pxLine(ctx, 5, 27, 17, 15, 4, "#3b2210");
+    pxLine(ctx, 5, 27, 17, 15, 2, "#b5773c");
+    pxLine(ctx, 6, 26, 15, 17, 1, "#e0a563");
+    // Soft billowing crosshatched mesh net pouch
+    pxEllipse(ctx, 21, 13, 8.2, 6.8, "#3e708a");
+    pxEllipse(ctx, 21, 13, 7.0, 5.6, "#dcf4ff");
+    pxEllipse(ctx, 20, 12, 5.2, 3.8, "#ffffff");
+    // Crisp diamond-mesh weave pixels inside net pouch
+    for (let y = 9; y <= 17; y += 3) {
+      px(ctx, 15, y, 12, 1, "#87bfd9");
+    }
+    for (let x = 16; x <= 26; x += 3) {
+      px(ctx, x, 8, 1, 10, "#87bfd9");
+    }
+    // Gleaming brass/gold hoop rim
+    pxEllipse(ctx, 19, 12, 7.5, 5.2, "#4a2c08");
+    pxEllipse(ctx, 19, 12, 6.4, 4.2, "#f4c438");
+    pxEllipse(ctx, 19, 12, 4.8, 2.8, "#dcf4ff");
+    px(ctx, 17, 8, 4, 1, "#fff6b8");
+    sprites.item_net = canvas;
+  }
+
+  // Directional 2x HD Pup-Catching Net Sweep Arcs (right, left, down, up — 44x44 -> 22x22 logical)
+  for (const dir of ["right", "left", "down", "up"]) {
+    const { canvas, ctx } = makeHdCanvas(44, 44);
+    const mapPt = (x, y) => {
+      if (dir === "left") return [44 - x, y];
+      if (dir === "down") return [44 - y, x];
+      if (dir === "up") return [y, 44 - x];
+      return [x, y];
+    };
+    const drawEl = (cx, cy, rx, ry, col) => {
+      const [tx, ty] = mapPt(cx, cy);
+      const swap = dir === "down" || dir === "up";
+      pxEllipse(ctx, tx, ty, swap ? ry : rx, swap ? rx : ry, col);
+    };
+    const drawLn = (x0, y0, x1, y1, w, col) => {
+      const [ax, ay] = mapPt(x0, y0);
+      const [bx, by] = mapPt(x1, y1);
+      pxLine(ctx, ax, ay, bx, by, w, col);
+    };
+    const drawBox = (x, y, w, h, col) => {
+      const [x0, y0] = mapPt(x, y);
+      const [x1, y1] = mapPt(x + w, y + h);
+      const minX = Math.min(x0, x1);
+      const minY = Math.min(y0, y1);
+      px(ctx, minX, minY, Math.max(1, Math.abs(x1 - x0)), Math.max(1, Math.abs(y1 - y0)), col);
+    };
+    // Airy cyan/white motion swoop trail
+    drawEl(26, 22, 14, 15, "rgba(116, 228, 255, 0.28)");
+    drawEl(29, 22, 10, 12, "rgba(255, 255, 255, 0.34)");
+    // Sweeping wooden handle
+    drawLn(5, 31, 22, 22, 4, "#3b2210");
+    drawLn(5, 31, 22, 22, 2, "#c78542");
+    drawLn(6, 30, 20, 23, 1, "#edd09f");
+    // Open billowing net basket sweeping forward!
+    drawEl(30, 19, 10.2, 8.4, "#2d5a73");
+    drawEl(30, 19, 8.8, 7.0, "#e6f8ff");
+    drawEl(28, 17, 6.2, 4.6, "#ffffff");
+    for (let y = 14; y <= 24; y += 3) drawBox(22, y, 16, 1, "#7cb7d4");
+    for (let x = 24; x <= 36; x += 3) drawBox(x, 13, 1, 12, "#7cb7d4");
+    // Golden brass hoop rim
+    drawEl(25, 19, 4.4, 8.2, "#4a2c08");
+    drawEl(25, 19, 3.4, 7.0, "#f4c438");
+    drawEl(26, 19, 2.0, 5.4, "#e6f8ff");
+    drawBox(24, 13, 2, 3, "#fff8cf");
+    // Sparkle stars on sweep edge
+    drawBox(38, 11, 3, 1, "#fff6b8");
+    drawBox(39, 10, 1, 3, "#fff6b8");
+    drawBox(36, 28, 3, 1, "#aef0ff");
+    drawBox(37, 27, 1, 3, "#aef0ff");
+    sprites[`fx_net_sweep_${dir}`] = canvas;
+  }
+
   // =========================================================================
   // 2. 2x HD COLLECTIBLES (2-Frame Spinning Gold Coin & Glossy Acorn!)
   // =========================================================================

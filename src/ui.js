@@ -90,6 +90,9 @@ export function createUI({
   onToggleOutfit,
   onToggleInside,
   onGiveSnack,
+  onUseNet,
+  onToggleDogs,
+  onPetDog,
   onUseSword,
   onUseSiddur,
   onGameOverRetry,
@@ -132,9 +135,16 @@ export function createUI({
   const mapDirectionsCardEl = document.getElementById("map-directions-card");
   const mapQuestListEl = document.getElementById("map-quest-list");
   const mapBackpackEl = document.getElementById("map-backpack");
+  const mapDogsEl = document.getElementById("map-dogs");
   const btnMapGps = document.getElementById("btn-map-gps");
   const btnMapClose = document.getElementById("btn-map-close");
   const btnResetProgress = document.getElementById("btn-reset-progress");
+
+  const dogsModalEl = document.getElementById("dogs-modal");
+  const dogsModalSubEl = document.getElementById("dogs-modal-sub");
+  const dogsModalGridEl = document.getElementById("dogs-modal-grid");
+  const btnDogsHud = document.getElementById("btn-dogs-hud");
+  const btnDogsClose = document.getElementById("btn-dogs-close");
 
   const signModalEl = document.getElementById("sign-modal");
   const signStampBadgeEl = document.getElementById("sign-stamp-badge");
@@ -149,6 +159,7 @@ export function createUI({
   const btnToolsMenu = document.getElementById("btn-tools-menu");
   const toolsDrawerEl = document.getElementById("tools-drawer");
   const btnInside = document.getElementById("btn-inside");
+  const btnNet = document.getElementById("btn-net");
   const btnSnack = document.getElementById("btn-snack");
   const btnMap = document.getElementById("btn-map");
   const btnSword = document.getElementById("btn-sword");
@@ -419,6 +430,94 @@ export function createUI({
         mapBackpackEl.appendChild(chip);
       }
     }
+
+    if (mapDogsEl) {
+      mapDogsEl.innerHTML = "";
+      const dogs = questSystem.getCaughtDogs ? questSystem.getCaughtDogs() : questSystem.state.caughtDogs || [];
+      if (dogs.length === 0) {
+        const empty = document.createElement("span");
+        empty.style.cssText = "font-size:11px; opacity:0.75;";
+        empty.textContent = "No loose dogs caught yet — press U (or tap 🥅 Net) near runaway dogs!";
+        mapDogsEl.appendChild(empty);
+      } else {
+        for (const dog of dogs) {
+          const chip = document.createElement("span");
+          chip.className = "item-chip";
+          chip.title = `${dog.breed} — ${dog.personality}`;
+          chip.textContent = `🐕 ${dog.name} (${dog.breed})`;
+          mapDogsEl.appendChild(chip);
+        }
+      }
+    }
+  }
+
+  function refreshDogsPanel(questSystem, dogSprites = null) {
+    if (!dogsModalGridEl) return;
+    const dogs = questSystem?.getCaughtDogs ? questSystem.getCaughtDogs() : questSystem?.state?.caughtDogs || [];
+    if (dogsModalSubEl) {
+      dogsModalSubEl.textContent =
+        dogs.length === 0
+          ? "Swing your starter 🥅 Pup-Catching Net (U) near loose runaway dogs to safely catch & collect them!"
+          : `You've safely rescued ${dogs.length} loose neighborhood ${dogs.length === 1 ? "pup" : "pups"}! Tap Pet to say hi!`;
+    }
+    dogsModalGridEl.innerHTML = "";
+    if (dogs.length === 0) {
+      const empty = document.createElement("div");
+      empty.style.cssText = "grid-column: 1 / -1; text-align:center; padding:18px 10px; font-size:13px; opacity:0.85;";
+      empty.textContent = "🥅 Walk up to any loose runaway dog with a trailing leash and press U (or tap Net) to catch them!";
+      dogsModalGridEl.appendChild(empty);
+      return;
+    }
+    for (const dog of dogs) {
+      const card = document.createElement("div");
+      card.className = "dog-card";
+
+      const portrait = document.createElement("canvas");
+      portrait.className = "dog-portrait";
+      portrait.width = 58;
+      portrait.height = 44;
+      const pctx = portrait.getContext?.("2d");
+      const srcSprite = dogSprites && (dogSprites[dog.variant] || dogSprites[0]);
+      if (pctx && srcSprite) {
+        pctx.imageSmoothingEnabled = false;
+        pctx.clearRect(0, 0, portrait.width, portrait.height);
+        pctx.drawImage(srcSprite, 0, 3);
+      }
+      card.appendChild(portrait);
+
+      const info = document.createElement("div");
+      info.className = "dog-card-info";
+      const nameEl = document.createElement("div");
+      nameEl.className = "dog-card-name";
+      nameEl.textContent = `🐕 ${dog.name}`;
+      const breedEl = document.createElement("div");
+      breedEl.className = "dog-card-breed";
+      breedEl.textContent = dog.breed || "Friendly Pup";
+      const noteEl = document.createElement("div");
+      noteEl.className = "dog-card-note";
+      noteEl.textContent = dog.personality || "Loves belly rubs!";
+      const petBtn = document.createElement("button");
+      petBtn.type = "button";
+      petBtn.className = "dog-pet-btn";
+      petBtn.textContent = "🐾 Pet Pup";
+      petBtn.addEventListener("click", () => {
+        onPetDog?.(dog);
+      });
+      info.appendChild(nameEl);
+      info.appendChild(breedEl);
+      info.appendChild(noteEl);
+      info.appendChild(petBtn);
+      card.appendChild(info);
+      dogsModalGridEl.appendChild(card);
+    }
+  }
+
+  function setDogsModalOpen(open, questSystem = null, dogSprites = null) {
+    if (!dogsModalEl) return;
+    dogsModalEl.classList.toggle("open", Boolean(open));
+    if (open && questSystem) {
+      refreshDogsPanel(questSystem, dogSprites);
+    }
   }
 
   // --- Active Street-Sign Wayfinding Overlay ---
@@ -527,6 +626,12 @@ export function createUI({
   });
 
   btnInside?.addEventListener("click", () => onToggleInside?.());
+  btnNet?.addEventListener("click", () => onUseNet?.());
+  btnDogsHud?.addEventListener("click", () => onToggleDogs?.());
+  btnDogsClose?.addEventListener("click", () => setDogsModalOpen(false));
+  dogsModalEl?.addEventListener("click", (e) => {
+    if (e.target === dogsModalEl) setDogsModalOpen(false);
+  });
   btnSnack?.addEventListener("click", () => onGiveSnack?.());
   btnMap?.addEventListener("click", () => onToggleMap?.());
   btnSword?.addEventListener("click", () => onUseSword?.());
@@ -860,6 +965,9 @@ export function createUI({
     coins = 0,
     acorns = 0,
     snacks = 0,
+    caughtDogsCount = 0,
+    hasNet = true,
+    nearCatchableDog = false,
     hasSnack = false,
     hearts = 5,
     maxHearts = 5,
@@ -914,6 +1022,9 @@ export function createUI({
       );
       setClass(btnSnack, "snackAct", "active", canGiveSnack && hasSnack);
     }
+    setDisplay(btnNet, "netDisp", hasNet && !isInsideHouse ? "inline-flex" : "none");
+    setText(btnNet, "netTxt", nearCatchableDog ? "🥅 Catch Pup! (U)" : "🥅 Net (U)");
+    setClass(btnNet, "netAct", "active", nearCatchableDog);
     setDisplay(btnSword, "swordDisp", hasSword ? "inline-flex" : "none");
     setDisplay(btnSiddur, "siddurDisp", hasSiddur ? "inline-flex" : "none");
     setText(
@@ -921,7 +1032,9 @@ export function createUI({
       "xp",
       safeCrossingActive ? `${safetyXP} XP · Safe ✓` : `${safetyXP} XP`
     );
-    setText(bagEl, "bag", `🪙 ${coins} · 🌰 ${acorns} · 🥨 ${gpsAssist ? "∞" : snacks}`);
+    setText(bagEl, "bag", `🪙 ${coins} · 🌰 ${acorns} · 🥨 ${gpsAssist ? "∞" : snacks} · 🐕 ${caughtDogsCount}`);
+    setText(btnDogsHud, "dogsHudTxt", `🐕 Dogs: ${caughtDogsCount} (B)`);
+    setClass(btnDogsHud, "dogsHudHas", "has-dogs", caughtDogsCount > 0);
     setText(coordsEl, "coords", debugEnabled ? `Tile ${tileX}, ${tileY}` : `🪧 Signs: ${checkedSignsCount}`);
     const prettyTile = TILE_DISPLAY_LABELS[tileType] || tileType;
     const statusSub = debugEnabled
@@ -1137,7 +1250,9 @@ export function createUI({
         } else if (nearbyInteraction.kind === "cat") {
           label = canFeedAnimal ? "🥨 Prowling Cat — Feed a treat!" : "🐱 Prowling Cat — Shoo or bring snacks!";
         } else if (nearbyInteraction.kind === "dog") {
-          label = canFeedAnimal ? "🥨 Runaway Dog — Feed a treat!" : "🐕 Runaway Dog — Shoo or bring snacks!";
+          label = canFeedAnimal
+            ? "🐕 Runaway Dog — Press U to Catch with Net or Space/N to Feed!"
+            : "🐕 Runaway Dog — Press U (Net) to Catch or Space to Shoo!";
         } else if (nearbyInteraction.kind === "parakeet") {
           label = canFeedAnimal ? "🥨 Green Parakeet — Feed a treat!" : "🦜 Green Parakeet — Shoo or bring snacks!";
         } else if (nearbyInteraction.kind === "hyrax") {
@@ -1235,6 +1350,9 @@ export function createUI({
     isMapOpen: () => Boolean(mapModalEl?.classList.contains("open")),
     setMapModalOpen,
     refreshMapSidePanels,
+    isDogsOpen: () => Boolean(dogsModalEl?.classList.contains("open")),
+    setDogsModalOpen,
+    refreshDogsPanel,
     openSignModal,
     closeSignModal,
     isSignOpen: () => Boolean(signModalEl?.classList.contains("open")),

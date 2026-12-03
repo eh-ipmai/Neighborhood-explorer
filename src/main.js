@@ -49,6 +49,8 @@ import {
   playBanditSwipeSfx,
   playBanditCaughtSfx,
   playPoliceWhistleSfx,
+  playNetSwooshSfx,
+  playDogCatchFanfareSfx,
   playAnimalFeedSfx,
   playProtestorShout,
   playAnnoyingJoggerSfx,
@@ -100,6 +102,9 @@ import {
   interactWithStreetLife,
   performSwordAttack,
   performSiddurDispel,
+  findNearbyCatchableDog,
+  performNetCatch,
+  syncCaughtDogs,
 } from "./streetlife.js";
 import { buildRoadTraffic, updateRoadTraffic } from "./traffic.js";
 import { buildParkingLotCars } from "./parking_lots.js";
@@ -513,6 +518,7 @@ async function boot() {
     spawnTile: worldMap.origin?.spawnTile,
     landmarks: questSystem.landmarks,
   });
+  syncCaughtDogs(streetLife, questSystem.getCaughtDogs());
   const roadTraffic = buildRoadTraffic(worldMap, {
     spawnTile: worldMap.origin?.spawnTile,
   });
@@ -691,6 +697,8 @@ async function boot() {
     koRespawnTimer: 0,
     swordSwingTimer: 0,
     swordCooldown: 0,
+    netSwingTimer: 0,
+    netCooldown: 0,
     siddurAuraTimer: 0,
     siddurCooldown: 0,
     jostleTimer: 0,
@@ -1253,6 +1261,77 @@ async function boot() {
     }
     if (showToast && res.toast) {
       ui?.showSafetyToast(res.toast, 3200);
+    }
+  }
+
+  function getDogPortraitSprites() {
+    return [atlas.dog_0_right_0 || null, atlas.dog_1_right_0 || atlas.dog_0_right_0 || null];
+  }
+
+  function toggleDogsInventory() {
+    if (botwTeleport || roadHitCutscene || playerState.koRespawnTimer > 0 || ui?.isGameOverOpen()) return;
+    if (ui?.isPaintOpen() || ui?.isDialogueOpen() || ui?.isSignOpen() || activeFanfare) return;
+    if (ui?.isMapOpen()) ui.setMapModalOpen(false);
+    const nextOpen = !ui?.isDogsOpen();
+    ui?.setDogsModalOpen(nextOpen, questSystem, getDogPortraitSprites());
+    playMapToggleSfx(nextOpen);
+  }
+
+  function triggerNetSwing() {
+    if (botwTeleport || roadHitCutscene || playerState.koRespawnTimer > 0 || ui?.isGameOverOpen()) return;
+    if (ui?.isMapOpen() || ui?.isDogsOpen() || ui?.isPaintOpen() || ui?.isDialogueOpen() || ui?.isSignOpen() || activeFanfare) return;
+    if (homeInterior.state.active) {
+      ui?.showSafetyToast("🥅 Step outside to use your Pup-Catching Net near loose runaway dogs!", 2400);
+      return;
+    }
+    if (!questSystem.hasPupNet() || playerState.netCooldown > 0) return;
+
+    playerState.netSwingTimer = 0.30;
+    playerState.netCooldown = 0.36;
+    playNetSwooshSfx();
+
+    const fxDir = playerState.facing === "right" ? 1 : playerState.facing === "left" ? -1 : 0;
+    const fyDir = playerState.facing === "down" ? 1 : playerState.facing === "up" ? -1 : 0;
+    for (let i = 0; i < 4; i++) {
+      leafParticles.push({
+        x: playerState.x + fxDir * 14 + (Math.random() * 8 - 4),
+        y: playerState.y - 8 + fyDir * 12 + (Math.random() * 6 - 3),
+        vx: fxDir * 24 + (Math.random() * 14 - 7),
+        vy: fyDir * 20 - 12,
+        life: 0.3,
+        sprite: i % 2 === 0 ? "fx_sparkle_cyan" : "fx_sparkle_gold",
+        noGravity: true,
+      });
+    }
+
+    const res = performNetCatch(streetLife, playerState, { reachPx: 48 });
+    if (res.caughtCount > 0) {
+      for (const pup of res.caughtDogs) {
+        questSystem.addCaughtDog(pup);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          leafParticles.push({
+            x: pup.x,
+            y: pup.y - 10,
+            vx: Math.cos(ang) * 26,
+            vy: Math.sin(ang) * 16 - 24,
+            life: 0.62,
+            sprite: i % 2 === 0 ? "fx_heart_pink" : "fx_sparkle_gold",
+            noGravity: true,
+          });
+        }
+      }
+      playDogCatchFanfareSfx();
+      playCoinPickup();
+      if (ui?.isDogsOpen()) {
+        ui.refreshDogsPanel(questSystem, getDogPortraitSprites());
+      }
+      ui?.showSafetyToast(res.toast, 3400);
+    } else {
+      const nearDog = findNearbyCatchableDog(streetLife, playerState.x, playerState.y, 130);
+      if (nearDog) {
+        ui?.showSafetyToast("🥅 Swoosh! Get a little closer to the loose pup and press U to catch them!", 2000);
+      }
     }
   }
 
@@ -2133,6 +2212,12 @@ async function boot() {
     onToggleOutfit: toggleHeroOutfitMode,
     onToggleInside: toggleHouseInside,
     onGiveSnack: triggerGiveSnack,
+    onUseNet: triggerNetSwing,
+    onToggleDogs: toggleDogsInventory,
+    onPetDog: (dog) => {
+      playDogBark();
+      ui?.showSafetyToast(`🐾 ${dog.name} wags their tail happily! "WOOF! ♥"`, 2200);
+    },
     onUseSword: triggerSwordSlash,
     onUseSiddur: triggerSiddurDispel,
     onGameOverRetry: retryAfterGameOver,
@@ -2171,6 +2256,9 @@ async function boot() {
     },
     onResetProgress: () => {
       questSystem.resetProgress();
+      for (const cr of streetLife.critters || []) {
+        if (cr.caught) cr.caught = false;
+      }
       questSystem.revealFogAtTile(spawnTile.x, spawnTile.y, 2);
       resetToHome();
       activeChalkArrow = null;
@@ -2221,6 +2309,14 @@ async function boot() {
   k.onKeyPress("n", () => {
     if (isTextOrStudioBlocked()) return;
     triggerGiveSnack();
+  });
+  k.onKeyPress("u", () => {
+    if (isTextOrStudioBlocked()) return;
+    triggerNetSwing();
+  });
+  k.onKeyPress("b", () => {
+    if (isTextOrStudioBlocked()) return;
+    toggleDogsInventory();
   });
   k.onKeyPress("h", () => {
     if (isTextOrStudioBlocked() || botwTeleport || roadHitCutscene) return;
@@ -2834,7 +2930,7 @@ async function boot() {
       return;
     }
 
-    if (ui.isDialogueOpen() || ui.isPaintOpen() || ui.isSignOpen() || studio.isOpen()) {
+    if (ui.isDialogueOpen() || ui.isDogsOpen() || ui.isPaintOpen() || ui.isSignOpen() || studio.isOpen()) {
       playerState.moving = false;
       return;
     }
@@ -2870,6 +2966,12 @@ async function boot() {
     }
     if (playerState.swordCooldown > 0) {
       playerState.swordCooldown = Math.max(0, playerState.swordCooldown - dt);
+    }
+    if (playerState.netSwingTimer > 0) {
+      playerState.netSwingTimer = Math.max(0, playerState.netSwingTimer - dt);
+    }
+    if (playerState.netCooldown > 0) {
+      playerState.netCooldown = Math.max(0, playerState.netCooldown - dt);
     }
     if (playerState.siddurAuraTimer > 0) {
       playerState.siddurAuraTimer = Math.max(0, playerState.siddurAuraTimer - dt);
@@ -3098,6 +3200,9 @@ async function boot() {
         coins: questSystem.state.coins,
         acorns: questSystem.state.acorns,
         snacks: questSystem.state.snacks,
+        caughtDogsCount: questSystem.state.caughtDogs.length,
+        hasNet: questSystem.hasPupNet(),
+        nearCatchableDog: false,
         hasSnack: questSystem.hasSnack(),
         hearts: playerState.hearts,
         maxHearts: playerState.maxHearts,
@@ -3683,6 +3788,7 @@ async function boot() {
     const signBanner = resolveSignBanner(tx, ty, streetZone, activeGraveyard);
 
     const nearSnackTarget = findNearbySnackTarget(streetLife, playerState.x, playerState.y, 72);
+    const nearCatchableDog = findNearbyCatchableDog(streetLife, playerState.x, playerState.y, 64);
     ui.updateHUD({
       tileX: tx,
       tileY: ty,
@@ -3710,6 +3816,9 @@ async function boot() {
       coins: questSystem.state.coins,
       acorns: questSystem.state.acorns,
       snacks: questSystem.state.snacks,
+      caughtDogsCount: questSystem.state.caughtDogs.length,
+      hasNet: questSystem.hasPupNet(),
+      nearCatchableDog: Boolean(nearCatchableDog),
       hasSnack: questSystem.hasSnack(),
       hearts: playerState.hearts,
       maxHearts: playerState.maxHearts,
@@ -4246,6 +4355,30 @@ async function boot() {
       const sy =
         (f === "down" ? pyPos - 10 : f === "up" ? pyPos - swH - 4 : Math.round(pyPos - swH / 2 - 9)) + lungeY;
       k.drawSprite(swKey, sx, sy, 1, heroAngle, pxPos, pyPos);
+    }
+
+    // 2x HD Pup-Catching Net Sweep Arc right in front of the explorer!
+    if (playerState.netSwingTimer > 0) {
+      const f = playerState.facing;
+      const netKey = atlas[`fx_net_sweep_${f}`] ? `fx_net_sweep_${f}` : "item_net";
+      const netSpr = atlas[netKey];
+      const nw = netSpr ? netSpr.width * (netSpr.__pixelScale || 0.5) : 22;
+      const nh = netSpr ? netSpr.height * (netSpr.__pixelScale || 0.5) : 22;
+      const nProg = Math.sin(Math.max(0, 1 - playerState.netSwingTimer / 0.30) * Math.PI);
+      const reach = Math.round(nProg * 7);
+      const nx =
+        f === "right"
+          ? pxPos + 2 + reach
+          : f === "left"
+            ? pxPos - nw - 2 - reach
+            : Math.round(pxPos - nw / 2);
+      const ny =
+        f === "down"
+          ? pyPos - 6 + reach
+          : f === "up"
+            ? pyPos - nh - 8 - reach
+            : Math.round(pyPos - nh / 2 - 8);
+      k.drawSprite(netKey, nx, ny, 1, heroAngle, pxPos, pyPos);
     }
 
     // Overhead Glowing Open Pocket Siddur + Golden Sunburst Halo held aloft during dispel wave!
@@ -5791,6 +5924,7 @@ async function boot() {
 
     // Roving Wild Squirrels, Prowling Cats & Runaway Dogs with Trailing Leashes!
     for (const cr of streetLife.critters || []) {
+      if (cr.caught) continue;
       const crTx = cr.x / tileSize;
       const crTy = cr.y / tileSize;
       if (crTx < startX - 2 || crTx > endX + 2 || crTy < startY - 2 || crTy > endY + 2) continue;

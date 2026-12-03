@@ -763,6 +763,138 @@
         color: var(--accent);
       }
 
+      .mini-btn.net-btn {
+        border-color: rgba(110, 224, 245, 0.72);
+        background: linear-gradient(180deg, rgba(18, 52, 66, 0.94) 0%, rgba(10, 32, 42, 0.96) 100%);
+      }
+
+      .mini-btn.net-btn.active {
+        border-color: #7ee8ff;
+        color: #fff8cc;
+        box-shadow: 0 0 14px rgba(110, 224, 245, 0.65);
+      }
+
+      #btn-dogs-hud {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 999px;
+        border: 1.5px solid rgba(244, 211, 94, 0.65);
+        background: linear-gradient(180deg, rgba(34, 52, 34, 0.92) 0%, rgba(18, 32, 22, 0.95) 100%);
+        color: #fff6d6;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 800;
+        cursor: pointer;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
+        pointer-events: auto;
+      }
+
+      #btn-dogs-hud.has-dogs {
+        border-color: #7ee8ff;
+        color: #fff9cc;
+      }
+
+      .dogs-modal-card {
+        width: min(560px, 94vw);
+        max-height: 84vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: linear-gradient(180deg, var(--parchment) 0%, var(--parchment-dark) 100%);
+        color: var(--ink);
+        border: 4px solid #7a5428;
+        border-radius: 16px;
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+      }
+
+      .dogs-modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 16px;
+        border-bottom: 2px solid rgba(122, 84, 40, 0.35);
+      }
+
+      .dogs-modal-header h3 {
+        margin: 0;
+        font-size: 16px;
+      }
+
+      .dogs-modal-sub {
+        font-size: 11.5px;
+        opacity: 0.8;
+        margin-top: 2px;
+      }
+
+      .dogs-grid {
+        padding: 12px 14px 16px;
+        overflow-y: auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+        gap: 10px;
+      }
+
+      .dog-card {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 10px;
+        border-radius: 12px;
+        border: 2px solid rgba(122, 84, 40, 0.38);
+        background: rgba(255, 250, 236, 0.85);
+        box-shadow: 0 3px 8px rgba(48, 30, 12, 0.12);
+      }
+
+      .dog-portrait {
+        width: 52px;
+        height: 40px;
+        flex-shrink: 0;
+        border-radius: 8px;
+        background: radial-gradient(circle at 50% 62%, #d8f2d4 0%, #a8d9a5 100%);
+        border: 1.5px solid rgba(64, 112, 58, 0.45);
+        image-rendering: pixelated;
+      }
+
+      .dog-card-info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .dog-card-name {
+        font-size: 13px;
+        font-weight: 800;
+        color: #2c1d0e;
+      }
+
+      .dog-card-breed {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #7a4b1e;
+      }
+
+      .dog-card-note {
+        font-size: 10.5px;
+        opacity: 0.82;
+        margin-top: 2px;
+      }
+
+      .dog-pet-btn {
+        margin-top: 5px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1.5px solid #247a4b;
+        background: #e3faec;
+        color: #134a2c;
+        font-size: 10.5px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .dog-pet-btn:active {
+        transform: scale(0.95);
+      }
+
       /* Shared Modal Backdrop */
       .modal-overlay {
         position: fixed;
@@ -1720,9 +1852,11 @@
           <span id="hud-hearts" class="hearts" aria-label="Health">❤️❤️❤️❤️❤️</span>
           <span id="hud-xp" class="xp">0 XP</span>
         </div>
-        <div id="hud-bag" class="bag">🪙 0 · 🌰 0 · 🥨 3</div>
+        <div id="hud-bag" class="bag">🪙 0 · 🌰 0 · 🥨 3 · 🐕 0</div>
         <div id="hud-tile" class="hud-sub" style="display:none;"></div>
       </div>
+
+      <button id="btn-dogs-hud" type="button" aria-label="Open Dog Inventory">🐕 Dogs: 0 (B)</button>
 
       <button id="mini-map-btn" type="button" aria-label="Explorer Compass (Tap for Folded Paper Map)">
         <canvas id="mini-map-canvas" width="104" height="104"></canvas>
@@ -1764,6 +1898,7 @@
 
       <div class="action-cluster">
         <div class="utility-row">
+          <button id="btn-net" class="mini-btn net-btn" type="button" aria-label="Swing Pup-Catching Net">🥅 Net (U)</button>
           <button id="btn-inside" class="mini-btn inside-btn" type="button" style="display:none;" aria-label="Go Inside House">🏠 Inside (I)</button>
           <button id="btn-snack" class="mini-btn snack-btn" type="button" style="display:none;" aria-label="Give Snack or Feed">🥨 Snack (N)</button>
           <button id="btn-sword" class="mini-btn combat-btn" type="button" style="display:none;" aria-label="Swing Graveyard Sword">⚔️ Sword (J)</button>
@@ -1819,11 +1954,29 @@
               <h4>🎒 Explorer Backpack</h4>
               <div id="map-backpack" class="backpack-grid"></div>
             </div>
+            <div class="map-panel-section">
+              <h4>🐕 Dog Inventory (Rescued Pups)</h4>
+              <div id="map-dogs" class="backpack-grid"></div>
+            </div>
             <div style="display:flex; justify-content:flex-end;">
               <button id="btn-reset-progress" class="parchment-btn secondary" type="button">Reset Adventure</button>
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Dog Inventory (Rescued Pups Kennel) Modal -->
+    <div id="dogs-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Dog Inventory">
+      <div class="dogs-modal-card">
+        <div class="dogs-modal-header">
+          <div>
+            <h3>🐕 Dog Inventory — Rescued Pups</h3>
+            <div id="dogs-modal-sub" class="dogs-modal-sub">Swing your starter 🥅 Pup-Catching Net (U) near loose dogs to safely rescue them!</div>
+          </div>
+          <button id="btn-dogs-close" class="parchment-btn" type="button">Close ✕</button>
+        </div>
+        <div id="dogs-modal-grid" class="dogs-grid"></div>
       </div>
     </div>
 
