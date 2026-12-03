@@ -339,6 +339,43 @@ export const SEASON_LIST = [
 ];
 
 /**
+ * Seasons during which buzzing mosquitoes appear for each regional biome.
+ * - Tropical climates stay warm & humid year-round (all 4 seasons).
+ * - Warm coastal / humid subtropical biomes see mosquitoes across spring, summer (and fall on Mediterranean coasts).
+ * - Temperate, desert & continental biomes only see mosquitoes during peak summer heat.
+ * - Cold Arctic tundra & high-altitude alpine biomes stay mosquito-free.
+ */
+export const MOSQUITO_SEASONS_BY_BIOME = {
+  tropical_coastal: ["spring", "summer", "fall", "winter"],
+  israel_coastal: ["spring", "summer", "fall"],
+  israel_galilee: ["spring", "summer", "fall"],
+  mid_atlantic_capital: ["spring", "summer"],
+  israel_jerusalem: ["summer"],
+  israel_desert: ["summer"],
+  southwest_desert: ["summer"],
+  temperate_green: ["summer"],
+  east_asian_urban: ["summer"],
+  new_england_autumn: ["summer"],
+  european_historic: ["summer"],
+  tundra: [],
+  alpine: [],
+};
+
+/**
+ * Return true when the active regional biome and season are warm enough for buzzing mosquitoes.
+ */
+export function isMosquitoSeasonForBiome(biomeOrId = null, season = "fall") {
+  const cfg =
+    typeof biomeOrId === "string"
+      ? BIOME_PRESETS[biomeOrId] || BIOME_PRESETS.new_england_autumn
+      : biomeOrId || BIOME_PRESETS.new_england_autumn;
+  if (cfg?.hasSnowGround) return false;
+  const s = SEASONS[season] ? season : cfg?.season || "fall";
+  const allowed = MOSQUITO_SEASONS_BY_BIOME[cfg?.id] || [];
+  return allowed.includes(s);
+}
+
+/**
  * Determine the geographic season for a latitude & calendar date (flips automatically in Southern Hemisphere!).
  * Legacy Newton Centre defaults to "fall" unless explicitly overridden.
  */

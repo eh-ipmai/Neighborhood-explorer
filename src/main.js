@@ -44,6 +44,7 @@ import {
   playSquirrelChitter,
   playCatMeow,
   playDogBark,
+  playMosquitoBuzz,
   playAnimalFeedSfx,
   playProtestorShout,
   playAnnoyingJoggerSfx,
@@ -83,6 +84,7 @@ import {
 import { buildParkFeatures, buildWoodlandTreeGrid, buildCurbAlignedFurniture } from "./parks.js";
 import { buildGraveyardFeatures, getGraveyardGhostPos } from "./graveyards.js";
 import {
+  CRITTER_ARCHETYPES,
   JOGGER_CHANTS,
   buildStreetLife,
   updateStreetLife,
@@ -1193,16 +1195,20 @@ async function boot() {
       }
       for (const animal of scaredList) {
         worldFx.push({ kind: "hit_slash", x: animal.x, y: animal.y - 8, t: 0, duration: 0.2 });
-        if (animal.kind === "turkey") {
+        const soundKey = animal.kind === "turkey" ? "turkey" : CRITTER_ARCHETYPES[animal.kind]?.sound || animal.kind;
+        if (soundKey === "turkey") {
           playTurkeyGobble();
           spawnFeatherBurst(animal.x, animal.y);
-        } else if (animal.kind === "squirrel") {
+        } else if (soundKey === "mosquito") {
+          playMosquitoBuzz();
+          spawnAutumnLeafBurst(animal.x, animal.y, 4, 34);
+        } else if (soundKey === "squirrel") {
           playSquirrelChitter();
           spawnAutumnLeafBurst(animal.x, animal.y, 7, 42);
-        } else if (animal.kind === "cat") {
+        } else if (soundKey === "cat") {
           playCatMeow();
           spawnAutumnLeafBurst(animal.x, animal.y, 7, 42);
-        } else if (animal.kind === "dog") {
+        } else if (soundKey === "dog") {
           playDogBark();
           spawnAutumnLeafBurst(animal.x, animal.y, 8, 46);
         }
@@ -1706,9 +1712,7 @@ async function boot() {
       }
       if (
         nearby.kind === "turkey" ||
-        nearby.kind === "squirrel" ||
-        nearby.kind === "cat" ||
-        nearby.kind === "dog"
+        (CRITTER_ARCHETYPES[nearby.kind] && CRITTER_ARCHETYPES[nearby.kind].canFeed !== false)
       ) {
         const hasFood = Boolean(
           questSystem.state.gpsAssist || questSystem.hasSnack() || questSystem.state.acorns > 0
@@ -1720,9 +1724,7 @@ async function boot() {
       }
       if (
         nearby.kind === "turkey" ||
-        nearby.kind === "squirrel" ||
-        nearby.kind === "cat" ||
-        nearby.kind === "dog" ||
+        Boolean(CRITTER_ARCHETYPES[nearby.kind]) ||
         nearby.kind === "spooky"
       ) {
         const res = interactWithStreetLife(streetLife, nearby, playerState.x, playerState.y, {
@@ -1734,6 +1736,9 @@ async function boot() {
           if (res.sound === "turkey") {
             playTurkeyGobble();
             spawnFeatherBurst(nearby.target.x, nearby.target.y);
+          } else if (res.sound === "mosquito") {
+            playMosquitoBuzz();
+            spawnAutumnLeafBurst(nearby.target.x, nearby.target.y, 4, 30);
           } else if (res.sound === "squirrel") {
             playSquirrelChitter();
             spawnAutumnLeafBurst(nearby.target.x, nearby.target.y, 6, 36);
@@ -3360,9 +3365,11 @@ async function boot() {
       hasLantern: questSystem.hasLantern(),
       onTurkeyGobble: () => playTurkeyGobble(),
       onCritterSound: (cr) => {
-        if (cr.kind === "squirrel") playSquirrelChitter();
-        else if (cr.kind === "cat") playCatMeow();
-        else if (cr.kind === "dog") playDogBark();
+        const soundKey = CRITTER_ARCHETYPES[cr.kind]?.sound || cr.kind;
+        if (soundKey === "mosquito") playMosquitoBuzz();
+        else if (soundKey === "squirrel") playSquirrelChitter();
+        else if (soundKey === "cat") playCatMeow();
+        else if (soundKey === "dog") playDogBark();
       },
       onProtestorShout: () => playProtestorShout(),
       onSpookyChime: () => playSpookyChime(),
@@ -3409,13 +3416,16 @@ async function boot() {
         }
       },
       onPlayerBump: (bump) => {
+        const bumpSound = CRITTER_ARCHETYPES[bump.kind]?.sound || bump.kind;
         if (bump.kind === "spooky") {
           playSpookyBooSfx();
-        } else if (bump.kind === "squirrel") {
+        } else if (bumpSound === "mosquito") {
+          playMosquitoBuzz();
+        } else if (bumpSound === "squirrel") {
           playSquirrelChitter();
-        } else if (bump.kind === "cat") {
+        } else if (bumpSound === "cat") {
           playCatMeow();
-        } else if (bump.kind === "dog") {
+        } else if (bumpSound === "dog") {
           playDogBark();
         }
         playBumpHurtSfx();
@@ -5734,6 +5744,11 @@ async function boot() {
         spr = isAlert ? `roadrunner_alert_${cr.facing}` : `roadrunner_${cr.facing}_${step}`;
         drawX = Math.round(cr.x - 12);
         drawY = Math.round(cr.y - 17 + totalHop);
+      } else if (cr.kind === "mosquito") {
+        const hoverBob = Math.round(Math.sin(tSec * 15 + cr.homeX * 0.1) * 2.2);
+        spr = isAlert ? `mosquito_alert_${cr.facing}` : `mosquito_${cr.facing}_${step}`;
+        drawX = Math.round(cr.x - 9);
+        drawY = Math.round(cr.y - 16 + totalHop + hoverBob);
       } else {
         // Runaway dog with animated trailing leash behind collar (58x38 native -> 29x19 logical)
         spr = isAlert

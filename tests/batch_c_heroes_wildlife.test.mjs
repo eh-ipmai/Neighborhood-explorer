@@ -14,10 +14,19 @@ import {
   PROTESTOR_BIOME_STYLES,
   resolveProtestorOutfitStyle,
 } from "../src/characters.js";
-import { buildStreetLife, getRegionalStreetChants } from "../src/streetlife.js";
+import {
+  buildStreetLife,
+  updateStreetLife,
+  checkStreetLifeContact,
+  findNearbySnackTarget,
+  tossSnackAtAnimal,
+  interactWithStreetLife,
+  performSwordAttack,
+  getRegionalStreetChants,
+} from "../src/streetlife.js";
 import { buildParkFeatures } from "../src/parks.js";
 import { getNeighborhoodMeta } from "../src/neighborhood_meta.js";
-import { BIOME_PRESETS } from "../src/biomes.js";
+import { BIOME_PRESETS, isMosquitoSeasonForBiome, applySeasonToBiomeConfig } from "../src/biomes.js";
 
 function installMockCanvasDom() {
   if (typeof globalThis.document !== "undefined") return () => {};
@@ -139,7 +148,7 @@ test("Hero Profile resolves cleanly, preserves Newton Liam default, and bakes cu
       heroName: "Maya",
       cityShort: "Jerusalem",
     });
-    for (const species of ["parakeet", "hyrax", "arctic_fox", "red_fox", "roadrunner"]) {
+    for (const species of ["parakeet", "hyrax", "arctic_fox", "red_fox", "roadrunner", "mosquito"]) {
       assert.ok(streetSprites[`${species}_right_0`], `missing ${species}_right_0`);
       assert.ok(streetSprites[`${species}_left_0`], `missing ${species}_left_0`);
       assert.ok(streetSprites[`${species}_alert_right`], `missing ${species}_alert_right`);
@@ -148,6 +157,7 @@ test("Hero Profile resolves cleanly, preserves Newton Liam default, and bakes cu
     assert.ok(streetSprites.bubble_squeak);
     assert.ok(streetSprites.bubble_yip);
     assert.ok(streetSprites.bubble_meep);
+    assert.ok(streetSprites.bubble_buzz);
   } finally {
     cleanup();
   }
@@ -243,4 +253,91 @@ test("Peaceful sidewalk protestors wear distinct biome-specific outfits, headwea
   } finally {
     cleanup();
   }
+});
+
+test("Buzzing mosquitoes spawn only in warmer climates & appropriate seasons, bite for 1 heart, and swat/flee cleanly", () => {
+  // Tropical coast stays warm year-round (all 4 seasons)
+  for (const s of ["spring", "summer", "fall", "winter"]) {
+    assert.equal(isMosquitoSeasonForBiome(BIOME_PRESETS.tropical_coastal, s), true, `tropical_coastal in ${s}`);
+  }
+  // Israel coastal & Galilee: spring, summer, fall (not winter)
+  for (const bId of ["israel_coastal", "israel_galilee"]) {
+    assert.equal(isMosquitoSeasonForBiome(bId, "spring"), true);
+    assert.equal(isMosquitoSeasonForBiome(bId, "summer"), true);
+    assert.equal(isMosquitoSeasonForBiome(bId, "fall"), true);
+    assert.equal(isMosquitoSeasonForBiome(bId, "winter"), false);
+  }
+  // Mid-Atlantic humid subtropical: spring & summer only
+  assert.equal(isMosquitoSeasonForBiome("mid_atlantic_capital", "spring"), true);
+  assert.equal(isMosquitoSeasonForBiome("mid_atlantic_capital", "summer"), true);
+  assert.equal(isMosquitoSeasonForBiome("mid_atlantic_capital", "fall"), false);
+  assert.equal(isMosquitoSeasonForBiome("mid_atlantic_capital", "winter"), false);
+  // New England / Temperate / Europe / East Asia / Desert: peak summer only
+  for (const bId of ["new_england_autumn", "temperate_green", "european_historic", "east_asian_urban", "southwest_desert", "israel_jerusalem", "israel_desert"]) {
+    assert.equal(isMosquitoSeasonForBiome(bId, "summer"), true, `${bId} summer`);
+    assert.equal(isMosquitoSeasonForBiome(bId, "winter"), false, `${bId} winter`);
+    assert.equal(isMosquitoSeasonForBiome(bId, "fall"), false, `${bId} fall`);
+  }
+  // Cold biomes (tundra & alpine) never spawn mosquitoes, and snowy winter configs never do
+  for (const s of ["spring", "summer", "fall", "winter"]) {
+    assert.equal(isMosquitoSeasonForBiome("tundra", s), false, `tundra in ${s}`);
+    assert.equal(isMosquitoSeasonForBiome("alpine", s), false, `alpine in ${s}`);
+  }
+  assert.equal(
+    isMosquitoSeasonForBiome(applySeasonToBiomeConfig(BIOME_PRESETS.new_england_autumn, "winter"), "summer"),
+    false,
+    "snow-covered ground must never spawn mosquitoes"
+  );
+
+  // Tropical winter map spawns buzzing mosquitoes!
+  const tropicalMap = makeSyntheticParkMap({ biome: "tropical_coastal", season: "winter" });
+  const tStreet = buildStreetLife(tropicalMap);
+  assert.equal(tStreet.hasMosquitoes, true);
+  assert.ok(tStreet.mosquitoes.length >= 2, `expected buzzing mosquitoes in tropical_coastal (got ${tStreet.mosquitoes.length})`);
+
+  // Default New England fall & Arctic tundra summer have zero mosquitoes!
+  const newtonFallMap = makeSyntheticParkMap({ biome: "new_england_autumn", season: "fall", preset: "newton" });
+  assert.equal(buildStreetLife(newtonFallMap).mosquitoes.length, 0);
+  const tundraSummerMap = makeSyntheticParkMap({ biome: "tundra", season: "summer" });
+  assert.equal(buildStreetLife(tundraSummerMap).mosquitoes.length, 0);
+
+  // New England summer spawns mosquitoes!
+  const neSummerMap = makeSyntheticParkMap({ biome: "new_england_autumn", season: "summer" });
+  assert.ok(buildStreetLife(neSummerMap).mosquitoes.length >= 1, "New England summer should spawn mosquitoes");
+
+  // Enemy behavior: contact takes 1 heart, not feedable with snacks, swattable via Space/E & Sword!
+  const mq = tStreet.mosquitoes[0];
+  assert.equal(mq.isFlying, true);
+  assert.equal(mq.canFeed, false);
+  // Snack targeting ignores mosquitoes
+  const snackRes = tossSnackAtAnimal({ kind: "mosquito", target: mq }, mq.x - 10, mq.y, { hasSnack: true });
+  assert.equal(snackRes, null, "mosquitoes must not accept snacks/acorns");
+  const nearbySnack = findNearbySnackTarget({ protestors: [], turkeys: [], critters: [mq] }, mq.x - 8, mq.y, 48);
+  assert.equal(nearbySnack, null, "findNearbySnackTarget should skip non-feedable mosquitoes");
+
+  // Direct contact bites for 1 heart and knocks player back
+  const player = { x: mq.x + 2, y: mq.y, facing: "right", hearts: 5, maxHearts: 5, hurtTimer: 0 };
+  const bump = checkStreetLifeContact(tStreet, player);
+  assert.equal(bump?.kind, "mosquito");
+  let buzzed = 0;
+  updateStreetLife(tStreet, 0.05, player, tropicalMap, {
+    onCritterSound: (cr) => {
+      if (cr.kind === "mosquito") buzzed++;
+    },
+  });
+  assert.equal(player.hearts, 4, "mosquito bite should decrement hearts by 1");
+  assert.ok(buzzed >= 1 && mq.fleeTimer > 0, "biting mosquito should buzz and zip back briefly");
+
+  // Swatting via Space/E shoos the mosquito cleanly
+  mq.fleeTimer = 0;
+  const swatRes = interactWithStreetLife(tStreet, { kind: "mosquito", target: mq }, mq.x - 10, mq.y);
+  assert.equal(swatRes?.kind, "mosquito");
+  assert.equal(swatRes?.sound, "mosquito");
+  assert.ok(mq.fleeTimer > 0, "swatted mosquito should zip away");
+
+  // Sword swing shoos nearby mosquitoes cleanly
+  mq.fleeTimer = 0;
+  const swordRes = performSwordAttack(tStreet, { x: mq.x - 14, y: mq.y, facing: "right" });
+  assert.ok(swordRes.scaredAnimals.some((a) => a.kind === "mosquito"), "sword swing should swat away mosquito");
+  assert.ok(mq.fleeTimer > 0);
 });

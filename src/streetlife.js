@@ -15,7 +15,7 @@
 import { buildGraveyardMask, getGraveyardGhostPos } from "./graveyards.js";
 import { getNavigationSubgrid } from "./subgrid.js";
 import { getNeighborhoodMeta } from "./neighborhood_meta.js";
-import { getBiomeConfig } from "./biomes.js";
+import { getBiomeConfig, isMosquitoSeasonForBiome } from "./biomes.js";
 import { getLocalFlairProfile, formatLocalFlairChants } from "./local_flair.js";
 
 export const CRITTER_ARCHETYPES = {
@@ -139,6 +139,24 @@ export const CRITTER_ARCHETYPES = {
     shooToast: "🐦 MEEP MEEP! The roadrunner sprinted off in a puff of desert dust!",
     variants: 1,
     hasTrailingLeash: false,
+  },
+  mosquito: {
+    kind: "mosquito",
+    name: "Buzzing Mosquito",
+    icon: "🦟",
+    bubble: "bubble_buzz",
+    sound: "mosquito",
+    roamSpeed: 22,
+    chaseSpeed: 26,
+    fleeSpeed: 86,
+    detectRadius: 58,
+    hitRadius: 12.0,
+    hitToast: "💥 BZZZZT! A sneaky buzzing mosquito bit your arm and took 1 heart!",
+    shooToast: "🦟 SWAT! You waved your hands and shooed the buzzing mosquito away!",
+    variants: 1,
+    hasTrailingLeash: false,
+    isFlying: true,
+    canFeed: false,
   },
 };
 
@@ -382,6 +400,7 @@ export function buildStreetLife(
   const wildlifeStyle = biomeConfig.wildlifeStyle || "new_england";
   const isIsraelWildlife = wildlifeStyle === "israel";
   const hasTurkeys = wildlifeStyle === "new_england";
+  const hasMosquitoes = isMosquitoSeasonForBiome(biomeConfig, neighborhoodMeta.season);
   const regionalCritters =
     wildlifeStyle === "israel"
       ? biomeConfig.id === "israel_desert"
@@ -450,6 +469,7 @@ export function buildStreetLife(
   const squirrels = [];
   const cats = [];
   const dogs = [];
+  const mosquitoes = [];
   const critters = [];
   const protestors = [];
   const mobs = [];
@@ -522,6 +542,8 @@ export function buildStreetLife(
       icon: arch.icon,
       variant: h % (arch.variants || 1),
       hasTrailingLeash: Boolean(arch.hasTrailingLeash),
+      isFlying: Boolean(arch.isFlying),
+      canFeed: arch.canFeed !== false,
       x: px,
       y: py,
       homeX: px,
@@ -547,6 +569,7 @@ export function buildStreetLife(
     if (kind === "squirrel") squirrels.push(entry);
     else if (kind === "cat") cats.push(entry);
     else if (kind === "dog") dogs.push(entry);
+    else if (kind === "mosquito") mosquitoes.push(entry);
     markSpot(tx, ty, 2);
   };
 
@@ -745,6 +768,47 @@ export function buildStreetLife(
     }
   }
 
+  // Helper: check if a tile sits in a damp/lush mosquito-friendly spot (near water, park, or grass)
+  const isMosquitoFriendlyTile = (tx, ty) => {
+    const t = base[ty * width + tx];
+    if (t === 11 || t === 0 || t === 7) return true;
+    for (let oy = -2; oy <= 2; oy++) {
+      for (let ox = -2; ox <= 2; ox++) {
+        const nx = tx + ox;
+        const ny = ty + oy;
+        if (nx >= 0 && ny >= 0 && nx < width && ny < height && base[ny * width + nx] === 5) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  // --- 2c. Guarantee a buzzing mosquito near Home Base in warm climates & mosquito seasons! ---
+  if (hasMosquitoes) {
+    let placedNearMosquito = false;
+    for (let pass = 0; pass < 2 && !placedNearMosquito; pass++) {
+      for (let r = 6; r <= 20 && !placedNearMosquito; r++) {
+        for (let dy = -r; dy <= r && !placedNearMosquito; dy++) {
+          for (let dx = -r; dx <= r && !placedNearMosquito; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const tx = home.x + dx;
+            const ty = home.y + dy;
+            if (usedSpots.has(`${tx},${ty}`)) continue;
+            if (!isTurkeyTile(base, collision, width, height, tx, ty)) continue;
+            if (base[ty * width + tx] === 2) continue;
+            if (pass === 0 && !isMosquitoFriendlyTile(tx, ty)) continue;
+            if (!isClearOffVectorRoad(tx, ty)) continue;
+            if (parkOccupiedGrid && parkOccupiedGrid[ty * width + tx] === 1) continue;
+            if (effectiveGraveGrid && effectiveGraveGrid[ty * width + tx] !== 0) continue;
+            addCritter("mosquito", tx, ty);
+            placedNearMosquito = true;
+          }
+        }
+      }
+    }
+  }
+
   // --- 3. Distribute Sidewalk Protestors & Occasional Protestor Mobs evenly across EVERY neighborhood sector! ---
   // Use stratified grid cells (no early cap cutoff!) so NW, NE, Center, SW, SE all have lively pickets & mobs.
   const protestorCell = width >= 200 ? 38 : 16;
@@ -822,35 +886,39 @@ export function buildStreetLife(
   }
 
   // --- 4b. Distribute Local Neighborhood Critters across EVERY neighborhood sector! ---
-  const critterOrder = regionalCritters;
+  const critterOrder = hasMosquitoes ? [...regionalCritters, "mosquito"] : regionalCritters;
   const critterCell = width >= 200 ? 34 : 16;
   let cellCounter = 0;
   for (let cy0 = 8; cy0 < height - 8; cy0 += critterCell) {
     for (let cx0 = 8; cx0 < width - 8; cx0 += critterCell) {
       const cellW = Math.min(critterCell, width - 8 - cx0);
       const cellH = Math.min(critterCell, height - 8 - cy0);
-      // Spawn 2 different critters per sector so every neighborhood has lively squirrels, cats & leash dogs!
+      // Spawn 2 different critters per sector so every neighborhood has lively local wildlife!
       for (let slot = 0; slot < 2; slot++) {
         const kind = critterOrder[(cellCounter + slot) % critterOrder.length];
         const seedX = cx0 + (hash2(cx0 + slot * 17, cy0, 313) % Math.max(1, cellW));
         const seedY = cy0 + (hash2(cx0, cy0 + slot * 23, 353) % Math.max(1, cellH));
         let placed = false;
         const maxSearchR = Math.min(12, Math.floor(critterCell / 2));
-        for (let r = 0; r <= maxSearchR && !placed; r++) {
-          for (let dy = -r; dy <= r && !placed; dy++) {
-            for (let dx = -r; dx <= r && !placed; dx++) {
-              if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-              const ox = seedX + dx;
-              const oy = seedY + dy;
-              if (ox < cx0 || ox >= cx0 + cellW || oy < cy0 || oy >= cy0 + cellH) continue;
-              if (usedSpots.has(`${ox},${oy}`)) continue;
-              if (!isTurkeyTile(base, collision, width, height, ox, oy)) continue;
-              if (base[oy * width + ox] === 2) continue;
-              if (!isClearOffVectorRoad(ox, oy)) continue;
-              if (parkOccupiedGrid && parkOccupiedGrid[oy * width + ox] === 1) continue;
-              if (effectiveGraveGrid && effectiveGraveGrid[oy * width + ox] !== 0) continue;
-              addCritter(kind, ox, oy);
-              placed = true;
+        const maxPasses = kind === "mosquito" ? 2 : 1;
+        for (let pass = 0; pass < maxPasses && !placed; pass++) {
+          for (let r = 0; r <= maxSearchR && !placed; r++) {
+            for (let dy = -r; dy <= r && !placed; dy++) {
+              for (let dx = -r; dx <= r && !placed; dx++) {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+                const ox = seedX + dx;
+                const oy = seedY + dy;
+                if (ox < cx0 || ox >= cx0 + cellW || oy < cy0 || oy >= cy0 + cellH) continue;
+                if (usedSpots.has(`${ox},${oy}`)) continue;
+                if (!isTurkeyTile(base, collision, width, height, ox, oy)) continue;
+                if (base[oy * width + ox] === 2) continue;
+                if (kind === "mosquito" && pass === 0 && !isMosquitoFriendlyTile(ox, oy)) continue;
+                if (!isClearOffVectorRoad(ox, oy)) continue;
+                if (parkOccupiedGrid && parkOccupiedGrid[oy * width + ox] === 1) continue;
+                if (effectiveGraveGrid && effectiveGraveGrid[oy * width + ox] !== 0) continue;
+                addCritter(kind, ox, oy);
+                placed = true;
+              }
             }
           }
         }
@@ -987,6 +1055,8 @@ export function buildStreetLife(
     squirrels,
     cats,
     dogs,
+    mosquitoes,
+    hasMosquitoes,
     critters,
     protestors,
     mobs,
@@ -1398,6 +1468,7 @@ export function findNearbySnackTarget(streetLife, px, py, maxDistPx = 72) {
   }
   for (const cr of streetLife.critters || []) {
     if (cr.fleeTimer > 0 || (cr.munchTimer || 0) > 0 || (cr.fedTimer || 0) > 0) continue;
+    if (cr.canFeed === false || CRITTER_ARCHETYPES[cr.kind]?.canFeed === false) continue;
     const d = Math.hypot(px - cr.x, py - cr.y);
     if (d <= maxDistPx && (!best || d < best.dist)) {
       best = { kind: cr.kind, target: cr, dist: d };
@@ -1414,7 +1485,8 @@ export function findNearbySnackTarget(streetLife, px, py, maxDistPx = 72) {
 export function tossSnackAtAnimal(entry, playerX, playerY, options = {}) {
   if (!entry || !entry.target) return null;
   const kind = entry.kind;
-  if (kind !== "turkey" && kind !== "squirrel" && kind !== "cat" && kind !== "dog") return null;
+  const critterArch = CRITTER_ARCHETYPES[kind];
+  if (kind !== "turkey" && (!critterArch || critterArch.canFeed === false)) return null;
   const {
     hasSnack = false,
     consumeSnack = null,
@@ -1472,6 +1544,11 @@ export function tossSnackAtAnimal(entry, playerX, playerY, options = {}) {
     squirrel: `${foodIcon} Fed the wild squirrel a ${foodWord}! It stuffed its cheeks and scampered up a tree! (+5 XP)`,
     cat: `${foodIcon} Fed the prowling cat a ${foodWord}! It purred loudly and trotted happily away! (+5 XP)`,
     dog: `${foodIcon} Fed the runaway dog a ${foodWord}! It wagged its tail and bounded happily home! (+5 XP)`,
+    parakeet: `${foodIcon} Fed the green parakeet a ${foodWord}! It chirped happily and fluttered up to a branch! (+5 XP)`,
+    hyrax: `${foodIcon} Fed the rock hyrax a ${foodWord}! It munched happily on a sunny stone wall! (+5 XP)`,
+    arctic_fox: `${foodIcon} Fed the arctic fox a ${foodWord}! It wagged its snowy brush tail and trotted away! (+5 XP)`,
+    red_fox: `${foodIcon} Fed the urban red fox a ${foodWord}! It trotted smoothly away with a happy yip! (+5 XP)`,
+    roadrunner: `${foodIcon} Fed the desert roadrunner a ${foodWord}! It gave a happy MEEP and dashed off! (+5 XP)`,
   };
   return {
     kind,
@@ -1612,7 +1689,7 @@ export function interactWithStreetLife(streetLife, entry, playerX, playerY, opti
       sound: "turkey",
     };
   }
-  if (entry.kind === "squirrel" || entry.kind === "cat" || entry.kind === "dog") {
+  if (CRITTER_ARCHETYPES[entry.kind]) {
     const cr = entry.target;
     const arch = CRITTER_ARCHETYPES[entry.kind];
     const dx = cr.x - playerX;
@@ -1849,13 +1926,13 @@ export function updateStreetLife(
       tk.fleeTimer = 1.2;
       onFeatherBurst?.(tk.x, tk.y);
       onTurkeyGobble?.(tk);
-    } else if (bump.kind === "squirrel" || bump.kind === "cat" || bump.kind === "dog") {
+    } else if (CRITTER_ARCHETYPES[bump.kind]) {
       const cr = bump.source;
       cr.alertTimer = 1.2;
       cr.lungeTimer = 0.42;
       cr.bubbleTimer = 2.0;
-      cr.vx = -bump.dirX * 42;
-      cr.vy = -bump.dirY * 42;
+      cr.vx = -bump.dirX * (cr.isFlying ? 58 : 42);
+      cr.vy = -bump.dirY * (cr.isFlying ? 58 : 42);
       cr.fleeTimer = 1.3;
       onCritterSound?.(cr);
     } else if (bump.kind === "spooky") {
@@ -2000,7 +2077,8 @@ export function updateStreetLife(
     const isFed = (cr.fedTimer || 0) > 0;
 
     const arch = CRITTER_ARCHETYPES[cr.kind];
-    cr.animTimer += dt * (isMunching ? 12 : cr.fleeTimer > 0 ? 15 : cr.kind === "dog" ? 10 : 8.5);
+    const isFlying = Boolean(cr.isFlying || arch?.isFlying);
+    cr.animTimer += dt * (isFlying ? (cr.fleeTimer > 0 ? 32 : 24) : isMunching ? 12 : cr.fleeTimer > 0 ? 15 : cr.kind === "dog" ? 10 : 8.5);
     if (cr.alertTimer > 0) cr.alertTimer = Math.max(0, cr.alertTimer - dt);
     if (cr.fleeTimer > 0 && !isMunching) cr.fleeTimer = Math.max(0, cr.fleeTimer - dt);
     if (cr.bubbleTimer > 0) cr.bubbleTimer = Math.max(0, cr.bubbleTimer - dt);
@@ -2013,7 +2091,7 @@ export function updateStreetLife(
     }
 
     if (cr.fleeTimer <= 0 && !isFed) {
-      const detectRadius = cr.kind === "dog" ? 64 : 50;
+      const detectRadius = arch?.detectRadius || (cr.kind === "dog" ? 64 : 50);
       if (dist < detectRadius) {
         cr.alertTimer = Math.max(cr.alertTimer, 0.85);
         if (cr.soundCooldown <= 0) {
@@ -2030,11 +2108,19 @@ export function updateStreetLife(
           cr.fleeTimer = 2.0;
           cr.hopTimer = 0.42;
         } else {
-          // Dart/prowl/bound toward Liam's path just like bold Newton turkeys!
+          // Dart/prowl/buzz toward the player's path (flying mosquitoes weave side-to-side!)
           const len = dist || 1;
           const cSpd = arch?.chaseSpeed || 20;
-          cr.vx = ((px - cr.x) / len) * cSpd;
-          cr.vy = ((py - cr.y) / len) * cSpd;
+          const dxN = (px - cr.x) / len;
+          const dyN = (py - cr.y) / len;
+          if (isFlying) {
+            const weave = Math.sin(cr.animTimer * 0.45 + cr.homeX) * 0.45;
+            cr.vx = (dxN - dyN * weave) * cSpd;
+            cr.vy = (dyN + dxN * weave) * cSpd;
+          } else {
+            cr.vx = dxN * cSpd;
+            cr.vy = dyN * cSpd;
+          }
         }
       } else {
         cr.dirTimer -= dt;
@@ -2050,7 +2136,7 @@ export function updateStreetLife(
           const spd = baseSpd * (0.8 + Math.random() * 0.4);
           cr.vx = Math.cos(angle) * spd;
           cr.vy = Math.sin(angle) * spd;
-          cr.dirTimer = 1.4 + Math.random() * 2.2;
+          cr.dirTimer = isFlying ? (0.7 + Math.random() * 1.1) : (1.4 + Math.random() * 2.2);
         }
       }
     } else if (isFed && cr.fleeTimer <= 0) {
@@ -2072,9 +2158,17 @@ export function updateStreetLife(
       if (!subgridUpdate || !subgridUpdate.hasVectorRoads) return true;
       const s = subgridUpdate.getSurfaceIdAtPx(nx, ny);
       if (s === 12 || s === 13 || s === 3) return false;
+      if (isFlying && s === 5) return true;
       return !subgridUpdate.isSolidAtSub(Math.floor(nx / subgridUpdate.subCellSize), Math.floor(ny / subgridUpdate.subCellSize));
     })();
-    if (isTurkeyTile(base, collision, width, height, ntx, nty) && critterSubOk) {
+    const canHoverWater =
+      isFlying &&
+      ntx >= 2 &&
+      nty >= 2 &&
+      ntx < width - 2 &&
+      nty < height - 2 &&
+      base[nty * width + ntx] === 5;
+    if ((isTurkeyTile(base, collision, width, height, ntx, nty) || canHoverWater) && critterSubOk) {
       cr.x = nx;
       cr.y = ny;
     } else {

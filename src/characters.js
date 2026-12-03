@@ -2143,6 +2143,88 @@ function bake32BitRoadrunnerRight(stepFrame = 0, alert = false) {
 }
 
 /**
+ * Bake 32-bit Pure Pixel Hovering Buzzing Mosquito (translucent fluttering wings,
+ * striped abdomen, big glowing cartoon insect eye, needle proboscis & dangling legs!).
+ */
+function bake32BitMosquitoRight(stepFrame = 0, alert = false) {
+  const g = new PixelGrid(36, 32);
+  const cx = 17;
+  const hover = stepFrame === 1 ? -2 : alert ? -1 : 0;
+
+  // 1. Back translucent fluttering wing (ice-cyan/white with crisp vein)
+  if (alert) {
+    g.ellipse(cx - 2, 7 + hover, 7.2, 3.0, "#bfe8ff", "wing");
+    g.ellipse(cx - 2, 6 + hover, 5.2, 1.8, "#f0fbff", "wing");
+    g.line(cx - 7, 7 + hover, cx + 2, 9 + hover, "#73a2c4", "wing");
+  } else if (stepFrame === 0) {
+    // Wings swept high in mid-buzz!
+    g.ellipse(cx - 4, 6 + hover, 6.2, 2.8, "#bfe8ff", "wing");
+    g.ellipse(cx - 4, 5 + hover, 4.4, 1.6, "#f0fbff", "wing");
+    g.line(cx - 8, 6 + hover, cx, 9 + hover, "#73a2c4", "wing");
+  } else {
+    // Wings swept low & back on downstroke!
+    g.ellipse(cx - 5, 13 + hover, 6.4, 2.4, "#bfe8ff", "wing");
+    g.ellipse(cx - 5, 12 + hover, 4.4, 1.4, "#f0fbff", "wing");
+    g.line(cx - 9, 13 + hover, cx, 13 + hover, "#73a2c4", "wing");
+  }
+
+  // 2. Three pairs of delicate bent dangling mosquito legs beneath thorax
+  const legSway = stepFrame === 1 ? 1 : 0;
+  g.line(cx - 2, 16 + hover, cx - 6 + legSway, 21 + hover, "#2f3340", "legs");
+  g.line(cx - 6 + legSway, 21 + hover, cx - 9 + legSway, 25 + hover, "#4b5163", "legs");
+  g.line(cx, 16 + hover, cx - 1 - legSway, 22 + hover, "#2f3340", "legs");
+  g.line(cx - 1 - legSway, 22 + hover, cx - 3 - legSway, 26 + hover, "#4b5163", "legs");
+  g.line(cx + 2, 16 + hover, cx + 5 + legSway, 21 + hover, "#2f3340", "legs");
+  g.line(cx + 5 + legSway, 21 + hover, cx + 7 + legSway, 25 + hover, "#4b5163", "legs");
+
+  // 3. Curved banded abdomen (charcoal slate & pale silver stripes; crimson-tinted when alert!)
+  const abMid = alert ? "#a83232" : "#404554";
+  const abDark = alert ? "#6e1c1c" : "#272a36";
+  const abStripe = alert ? "#ff9e8a" : "#cfd6e6";
+  g.ellipse(cx - 7, 15 + hover, 6.2, 3.0, abDark, "body");
+  g.ellipse(cx - 6, 14 + hover, 5.2, 2.1, abMid, "body");
+  g.rect(cx - 11, 13 + hover, 1, 3, abStripe, "body");
+  g.rect(cx - 8, 13 + hover, 1, 3, abStripe, "body");
+  g.rect(cx - 5, 13 + hover, 1, 3, abStripe, "body");
+
+  // 4. Hunched dark-slate thorax
+  g.ellipse(cx + 1, 13 + hover, 4.4, 3.8, "#313645", "body");
+  g.ellipse(cx + 1, 11.5 + hover, 3.0, 1.8, "#5d657d", "body");
+
+  // 5. Front wing gleaming slightly over thorax
+  if (stepFrame === 0 || alert) {
+    g.ellipse(cx + 1, 8 + hover, 5.4, 2.2, "#d9f4ff", "wing");
+    g.ellipse(cx + 1, 7 + hover, 3.6, 1.2, "#ffffff", "wing");
+  } else {
+    g.ellipse(cx - 1, 14 + hover, 5.2, 1.8, "#d9f4ff", "wing");
+  }
+
+  // 6. Sculpted insect head, antennae, bright amber/red eye & sharp forward needle proboscis!
+  const hx = cx + 6;
+  const hy = 12 + hover;
+  g.ellipse(hx, hy, 3.0, 2.8, "#383d4d", "head");
+  // Feathered mini antennae
+  g.line(hx + 1, hy - 2, hx + 4, hy - 5, "#4b5163", "legs");
+  g.line(hx, hy - 2, hx + 2, hy - 5, "#4b5163", "legs");
+  // Expressive glowing eye with crisp white catchlight
+  g.rect(hx + 1, hy - 1, 2, 2, alert ? "#ff3b2e" : "#f5a623", "head");
+  g.set(hx + 1, hy - 1, "#ffffff", "head");
+  // Long sharp proboscis pointing forward-down!
+  g.line(hx + 3, hy + 1, hx + 10, hy + 4, "#242833", "beak");
+  g.line(hx + 3, hy, hx + 8, hy + 2, "#8f9bb3", "beak");
+
+  g.applySelOut({
+    wing: "#2e4d66",
+    body: "#181a24",
+    head: "#181a24",
+    beak: "#14161f",
+    legs: "#181a24",
+  });
+  // Soft ground shadow far below the hovering insect so mid-air altitude reads cleanly!
+  return g.toCanvas(0.5, { cx, cy: 29, rx: 6.0, ry: 2.0 });
+}
+
+/**
  * Biome-specific peaceful marcher / protestor outfit silhouettes & palettes.
  * Each biome gives neighbors authentic local clothing cuts, headwear, footwear,
  * and accessories (fur-trimmed winter parkas, Mediterranean linen & sun hats,
@@ -3552,13 +3634,14 @@ export function bake32BitStreetLifeSprites(chants = [], opts = {}) {
     out[`dog_${dv}_alert_left`] = mirrorCanvasHorizontal(dAlertR);
   }
 
-  // Regional 32-Bit Wildlife Species (Israel Parakeet & Rock Hyrax, Tundra Arctic Fox, Desert Roadrunner, Europe Red Fox!)
+  // Regional 32-Bit Wildlife Species (Israel Parakeet & Rock Hyrax, Tundra Arctic Fox, Desert Roadrunner, Europe Red Fox, Warm-Climate Mosquito!)
   for (const [kind, baker] of [
     ["parakeet", (f, a) => bake32BitParakeetRight(f, a)],
     ["hyrax", (f, a) => bake32BitHyraxRight(f, a)],
     ["arctic_fox", (f, a) => bake32BitFoxRight("arctic", f, a)],
     ["red_fox", (f, a) => bake32BitFoxRight("red", f, a)],
     ["roadrunner", (f, a) => bake32BitRoadrunnerRight(f, a)],
+    ["mosquito", (f, a) => bake32BitMosquitoRight(f, a)],
   ]) {
     const r0 = baker(0, false);
     const r1 = baker(1, false);
@@ -4016,6 +4099,11 @@ export function bake32BitStreetLifeSprites(chants = [], opts = {}) {
     bg: "#fff0d6",
     accent: "#cf7a2b",
     textColor: "#42200a",
+  });
+  out.bubble_buzz = bakePixelSpeechBubble("BZZZZT!", {
+    bg: "#fff8db",
+    accent: "#c93b2b",
+    textColor: "#381210",
   });
   out.bubble_watch_sign = bakePixelSpeechBubble("GOT ANY SNACKS?", {
     bg: "#fff6db",

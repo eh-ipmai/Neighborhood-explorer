@@ -1030,6 +1030,9 @@ export function createUI({
         } else if (nearbyInteraction.kind === "roadrunner") {
           setText(btnLookIcon, "lookIcon", canFeedAnimal ? (hasSnack || gpsAssist ? "🥨" : "🌰") : "🐦");
           setHtml(btnLookLabel, "lookLbl", canFeedAnimal ? "FEED<br/>BIRD" : "SHOO<br/>BIRD");
+        } else if (nearbyInteraction.kind === "mosquito") {
+          setText(btnLookIcon, "lookIcon", "🦟");
+          setHtml(btnLookLabel, "lookLbl", "SWAT<br/>BUG");
         } else if (nearbyInteraction.kind === "spooky") {
           setText(btnLookIcon, "lookIcon", "🔦");
           setHtml(btnLookLabel, "lookLbl", "SPOOK<br/>BACK!");
@@ -1138,6 +1141,8 @@ export function createUI({
           label = canFeedAnimal ? `🥨 ${foxTitle} — Feed a treat!` : `🦊 ${foxTitle} — Shoo or bring snacks!`;
         } else if (nearbyInteraction.kind === "roadrunner") {
           label = canFeedAnimal ? "🥨 Roadrunner — Feed a treat!" : "🐦 Roadrunner — Shoo or bring snacks!";
+        } else if (nearbyInteraction.kind === "mosquito") {
+          label = "🦟 Buzzing Mosquito — Swat away or Swing Sword!";
         } else if (nearbyInteraction.kind === "spooky") {
           label = `👻 ${nearbyInteraction.target?.name || "Spooky Foe"} — Spook Back or Swing Sword!`;
         } else {

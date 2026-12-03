@@ -423,6 +423,22 @@ export function playDogBark() {
   });
 }
 
+/** Playful high-pitched vibrating retro mosquito buzz ("BZZZZT!") */
+export function playMosquitoBuzz() {
+  const warble = [760, 845, 790, 880, 740];
+  warble.forEach((freq, idx) => {
+    setTimeout(() => {
+      playTone({
+        freq,
+        endFreq: idx % 2 === 0 ? freq + 65 : freq - 55,
+        duration: 0.048,
+        type: "sawtooth",
+        volume: 0.024,
+      });
+    }, idx * 36);
+  });
+}
+
 /** Funny nasal retro megaphone protestor chant squawk! */
 export function playProtestorShout() {
   zzfx(0.055, 0.06, 260, 0.005, 0.03, 0.09, 2, 1.2, 0.9, 0.18);
