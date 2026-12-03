@@ -1944,6 +1944,10 @@
                 <option value="en">🇬🇧 English Only</option>
               </select>
             </div>
+            <label class="studio-check-pill" style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input id="studio-caper-mode" type="checkbox" />
+              <span>🕵️ Caper Mode (Cartoon Snack Bandits &amp; Friendly Patrol Officers)</span>
+            </label>
 
             <div class="studio-box">
               <h4>🧑‍🚀 Explorer Style (Gender-Neutral Outfits + Custom Hair &amp; Hat)</h4>
@@ -2003,13 +2007,17 @@
             </div>
 
             <div class="studio-box">
-              <h4>🎨 Switch Regional Biome &amp; Season (Grass, Snow, Trees, Stone &amp; Roads)</h4>
+              <h4>🎨 Switch Regional Biome, Season &amp; Caper Mode</h4>
               <div class="studio-grid-2">
                 <select id="studio-active-biome"></select>
                 <select id="studio-active-season"></select>
               </div>
-              <div style="display:flex; justify-content:flex-end;">
-                <button id="btn-studio-apply-biome" class="studio-btn primary" type="button">Apply Biome &amp; Season</button>
+              <label class="studio-check-pill" style="display:flex; align-items:center; gap:8px; margin-top:6px; cursor:pointer;">
+                <input id="studio-active-caper-mode" type="checkbox" />
+                <span>🕵️ Caper Mode (Cartoon Snack Bandits &amp; Patrol Officers)</span>
+              </label>
+              <div style="display:flex; justify-content:flex-end; margin-top:6px;">
+                <button id="btn-studio-apply-biome" class="studio-btn primary" type="button">Apply Biome, Season &amp; Mode</button>
               </div>
               <div id="studio-biome-status" class="studio-status"></div>
             </div>

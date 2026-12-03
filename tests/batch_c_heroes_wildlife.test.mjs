@@ -18,10 +18,13 @@ import {
   buildStreetLife,
   updateStreetLife,
   checkStreetLifeContact,
+  findNearbyStreetLife,
   findNearbySnackTarget,
   tossSnackAtAnimal,
   interactWithStreetLife,
+  bustCartoonBandit,
   performSwordAttack,
+  performSiddurDispel,
   getRegionalStreetChants,
 } from "../src/streetlife.js";
 import { buildParkFeatures } from "../src/parks.js";
@@ -158,6 +161,20 @@ test("Hero Profile resolves cleanly, preserves Newton Liam default, and bakes cu
     assert.ok(streetSprites.bubble_yip);
     assert.ok(streetSprites.bubble_meep);
     assert.ok(streetSprites.bubble_buzz);
+    // Caper Mode 2x HD Cartoon Bandits & Friendly Patrol Officers
+    for (const v of [0, 1]) {
+      assert.ok(streetSprites[`bandit_${v}_right_0`], `missing bandit_${v}_right_0`);
+      assert.ok(streetSprites[`bandit_${v}_left_0`], `missing bandit_${v}_left_0`);
+      assert.ok(streetSprites[`bandit_${v}_alert_right`], `missing bandit_${v}_alert_right`);
+    }
+    assert.ok(streetSprites.patrol_officer_right_0);
+    assert.ok(streetSprites.patrol_officer_left_0);
+    assert.ok(streetSprites.patrol_officer_cheer_right);
+    assert.ok(streetSprites.bubble_bandit_sneak);
+    assert.ok(streetSprites.bubble_bandit_swipe);
+    assert.ok(streetSprites.bubble_bandit_caught);
+    assert.ok(streetSprites.bubble_police_patrol);
+    assert.ok(streetSprites.bubble_police_cheer);
   } finally {
     cleanup();
   }
@@ -340,4 +357,75 @@ test("Buzzing mosquitoes spawn only in warmer climates & appropriate seasons, bi
   const swordRes = performSwordAttack(tStreet, { x: mq.x - 14, y: mq.y, facing: "right" });
   assert.ok(swordRes.scaredAnimals.some((a) => a.kind === "mosquito"), "sword swing should swat away mosquito");
   assert.ok(mq.fleeTimer > 0);
+});
+
+test("Opt-in Caper Mode spawns Cartoon Snack Bandits & Patrol Officers with 0 heart damage and officer assist bonuses", () => {
+  // Default off -> 0 bandits, 0 patrol officers
+  const normalMap = makeSyntheticParkMap({ biome: "temperate_green", season: "fall" });
+  const normalSl = buildStreetLife(normalMap);
+  assert.equal(normalSl.caperMode, false);
+  assert.equal(normalSl.bandits.length, 0);
+  assert.equal(normalSl.patrolOfficers.length, 0);
+
+  // Opt-in Caper Mode -> spawns Cartoon Bandits + Friendly Patrol Officers!
+  const caperMap = makeSyntheticParkMap({ biome: "temperate_green", season: "fall" });
+  caperMap.meta.caperMode = true;
+  const caperSl = buildStreetLife(caperMap);
+  assert.equal(caperSl.caperMode, true);
+  assert.ok(caperSl.bandits.length >= 2, `expected >= 2 cartoon bandits (got ${caperSl.bandits.length})`);
+  assert.ok(caperSl.patrolOfficers.length >= 1, `expected >= 1 patrol officer (got ${caperSl.patrolOfficers.length})`);
+
+  const bandit = caperSl.bandits[0];
+  const officer = caperSl.patrolOfficers[0];
+
+  // Move officer far away first so we test solo cartoon swipe (STRICTLY 0 heart damage!)
+  officer.x = 600;
+  officer.y = 600;
+  const player = { x: bandit.x + 2, y: bandit.y, facing: "right", hearts: 5, maxHearts: 5, hurtTimer: 0 };
+  assert.equal(checkStreetLifeContact({ ...caperSl, critters: [], turkeys: [], spookyChars: [] }, player), null);
+  let swiped = 0;
+  updateStreetLife({ ...caperSl, critters: [], turkeys: [], spookyChars: [] }, 0.05, player, caperMap, {
+    onBanditSwipe: (b) => {
+      swiped++;
+      b.stolenCoins = 1;
+    },
+  });
+  assert.equal(player.hearts, 5, "Cartoon Bandits must NEVER deal heart damage!");
+  assert.equal(swiped, 1, "Cartoon Bandit should trigger cheeky cartoon swipe on contact");
+  assert.equal(bandit.bubbleSprite, "bubble_bandit_swipe");
+
+  // Busting solo via Space/E returns swiped coin + awards bonus XP & coins
+  const nearBandit = findNearbyStreetLife({ bandits: [bandit], protestors: [], turkeys: [], critters: [], spookyChars: [], patrolOfficers: [], locals: [] }, bandit.x - 10, bandit.y, 28);
+  assert.equal(nearBandit?.kind, "bandit");
+  const soloRes = interactWithStreetLife(caperSl, nearBandit, bandit.x - 10, bandit.y);
+  assert.equal(soloRes?.busted, true);
+  assert.equal(soloRes?.officerAssist, false);
+  assert.equal(soloRes?.returnedCoins, 1);
+  assert.equal(soloRes?.xpReward, 15);
+  assert.equal(soloRes?.coinReward, 2);
+  assert.ok(bandit.bustedTimer > 0);
+
+  // Talking to Patrol Officer gives a compass hint toward active bandits
+  const bandit2 = caperSl.bandits[1];
+  const offRes = interactWithStreetLife(caperSl, { kind: "officer", target: officer }, officer.x - 10, officer.y);
+  assert.equal(offRes?.kind, "officer");
+  assert.ok(offRes.toast.includes("Snack Bandit"), "Patrol officer should give bandit spotting hint");
+
+  // Busting a bandit near a Patrol Officer triggers officer cheer + higher hero bonus!
+  bandit2.x = officer.x + 30;
+  bandit2.y = officer.y;
+  bandit2.bustedTimer = 0;
+  const teamRes = bustCartoonBandit(caperSl, bandit2, bandit2.x - 12, bandit2.y);
+  assert.equal(teamRes?.officerAssist, true);
+  assert.equal(teamRes?.xpReward, 20);
+  assert.equal(teamRes?.coinReward, 4);
+  assert.ok(officer.cheerTimer > 0 && officer.bubbleSprite === "bubble_police_cheer");
+
+  // Sword & Prayer Book also bust active bandits cleanly!
+  bandit2.bustedTimer = 0;
+  const swRes = performSwordAttack(caperSl, { x: bandit2.x - 14, y: bandit2.y, facing: "right" });
+  assert.equal(swRes.bustedBandits.length, 1);
+  bandit2.bustedTimer = 0;
+  const sidRes = performSiddurDispel(caperSl, { x: bandit2.x - 20, y: bandit2.y });
+  assert.equal(sidRes.bustedBandits.length, 1);
 });

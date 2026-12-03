@@ -45,6 +45,10 @@ import {
   playCatMeow,
   playDogBark,
   playMosquitoBuzz,
+  playBanditSneakSfx,
+  playBanditSwipeSfx,
+  playBanditCaughtSfx,
+  playPoliceWhistleSfx,
   playAnimalFeedSfx,
   playProtestorShout,
   playAnnoyingJoggerSfx,
@@ -1181,7 +1185,8 @@ async function boot() {
     });
     const defeatedCount = res.defeatedCount ?? res.defeated?.length ?? 0;
     const scaredList = res.scaredAnimals || [];
-    if (defeatedCount > 0 || scaredList.length > 0) {
+    const bustedBandits = res.bustedBandits || [];
+    if (defeatedCount > 0 || scaredList.length > 0 || bustedBandits.length > 0) {
       questSystem.state.safetyXP += defeatedCount * 10 + scaredList.length * 5;
       if (defeatedCount > 0) {
         questSystem.state.coins += defeatedCount;
@@ -1213,7 +1218,41 @@ async function boot() {
           spawnAutumnLeafBurst(animal.x, animal.y, 8, 46);
         }
       }
-      ui?.showSafetyToast(res.toast, 2400);
+      for (const busted of bustedBandits) {
+        applyBanditBustReward(busted, false);
+      }
+      ui?.showSafetyToast(res.toast, 2800);
+    }
+  }
+
+  function applyBanditBustReward(res, showToast = true) {
+    if (!res || !res.busted) return;
+    questSystem.state.safetyXP += res.xpReward || 15;
+    questSystem.state.coins += (res.coinReward || 2) + (res.returnedCoins || 0);
+    if ((res.returnedSnacks || 0) > 0) {
+      questSystem.state.snacks = (questSystem.state.snacks || 0) + res.returnedSnacks;
+    }
+    questSystem.save();
+    if (res.officerAssist) {
+      playPoliceWhistleSfx();
+    } else {
+      playBanditCaughtSfx();
+    }
+    playCoinPickup();
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      leafParticles.push({
+        x: res.x,
+        y: res.y - 12,
+        vx: Math.cos(ang) * 28,
+        vy: Math.sin(ang) * 16 - 24,
+        life: 0.56,
+        sprite: i % 2 === 0 ? "fx_sparkle_gold" : "fx_sparkle_cyan",
+        noGravity: true,
+      });
+    }
+    if (showToast && res.toast) {
+      ui?.showSafetyToast(res.toast, 3200);
     }
   }
 
@@ -1363,8 +1402,14 @@ async function boot() {
       tileSize,
     });
     if (res.dispelledCount > 0) {
-      questSystem.state.safetyXP += res.dispelledCount * 5;
-      questSystem.save();
+      const nonBanditCount = Math.max(0, res.dispelledCount - (res.bustedBandits?.length || 0));
+      if (nonBanditCount > 0) {
+        questSystem.state.safetyXP += nonBanditCount * 5;
+        questSystem.save();
+      }
+      for (const busted of res.bustedBandits || []) {
+        applyBanditBustReward(busted, false);
+      }
       for (const pos of res.positions) {
         if (pos.kind === "spooky" || pos.kind === "ghost") {
           spawnSpookyDefeatEffect(pos.x, pos.y, pos.spookyKind || "ghost", true);
@@ -1684,6 +1729,19 @@ async function boot() {
       }
       if (nearby.kind === "protestor") {
         shareSnackWithProtestor(nearby);
+        return;
+      }
+      if (nearby.kind === "bandit") {
+        const res = interactWithStreetLife(streetLife, nearby, playerState.x, playerState.y);
+        if (res?.busted) applyBanditBustReward(res, true);
+        return;
+      }
+      if (nearby.kind === "officer") {
+        const res = interactWithStreetLife(streetLife, nearby, playerState.x, playerState.y);
+        if (res) {
+          playPoliceWhistleSfx();
+          ui?.showSafetyToast(res.toast, 3400);
+        }
         return;
       }
       if (nearby.kind === "local") {
@@ -3374,6 +3432,34 @@ async function boot() {
       onProtestorShout: () => playProtestorShout(),
       onSpookyChime: () => playSpookyChime(),
       onFeatherBurst: (fx, fy) => spawnFeatherBurst(fx, fy),
+      onBanditSneak: () => playBanditSneakSfx(),
+      onBanditSwipe: (bandit) => {
+        playBanditSwipeSfx();
+        if (questSystem.state.coins > 0) {
+          questSystem.state.coins = Math.max(0, questSystem.state.coins - 1);
+          questSystem.save();
+          bandit.stolenCoins = (bandit.stolenCoins || 0) + 1;
+          ui?.showSafetyToast(
+            '🕵️ YOINK! A cheeky Cartoon Bandit swiped 1 coin! Chase them down and press Space/E or J to get it back + a bonus!',
+            3200
+          );
+        } else if (questSystem.hasSnack()) {
+          questSystem.useSnack();
+          bandit.stolenSnacks = (bandit.stolenSnacks || 0) + 1;
+          ui?.showSafetyToast(
+            '🕵️ YOINK! A cheeky Cartoon Snack Bandit grabbed 1 snack! Chase them down to bust them & get it back!',
+            3200
+          );
+        } else {
+          ui?.showSafetyToast(
+            '🕵️ "HEH-HEH! Empty pockets!" Chase off the cheeky Cartoon Bandit or lead them to a Patrol Officer for bonus coins!',
+            3000
+          );
+        }
+      },
+      onBanditOfficerAssist: (res) => {
+        applyBanditBustReward(res, true);
+      },
       onJoggerAnnoy: (jg, jostled) => {
         playAnnoyingJoggerSfx(jostled);
         // Flying 2x HD cyan sweat droplets & bright Strava watch sparkles!
@@ -5779,6 +5865,70 @@ async function boot() {
             const bSpr = atlas[bKey];
             const bwLog = bSpr ? (bSpr.width * (bSpr.__pixelScale || 0.5)) : 24;
             k.drawSprite(bKey, Math.round(footX - bwLog / 2), drawY - 10 + bob, 1, bbAngle, footX, footY);
+          }
+        },
+      });
+    }
+
+    // Opt-In Caper Mode: Whimsical 32-Bit Cartoon Snack Bandits (striped sweater, domino mask & loot sack!)
+    for (const b of streetLife.bandits || []) {
+      const bTx = b.x / tileSize;
+      const bTy = b.y / tileSize;
+      if (bTx < startX - 2 || bTx > endX + 2 || bTy < startY - 2 || bTy > endY + 2) continue;
+      if ((b.bustedTimer || 0) > 0 && (b.fleeTimer || 0) <= 0.1) continue;
+      const step = Math.floor(b.animTimer) % 2;
+      const isAlert = (b.alertTimer || 0) > 0 || (b.bustedTimer || 0) > 0;
+      const startleHop = (b.hopTimer || 0) > 0 ? Math.round(Math.sin((b.hopTimer / 0.55) * Math.PI) * -6) : 0;
+      const spr = isAlert
+        ? `bandit_${b.variant}_alert_${b.facing}`
+        : `bandit_${b.variant}_${b.facing}_${step}`;
+      const drawX = Math.round(b.x - 11.5);
+      const drawY = Math.round(b.y - 25 + startleHop);
+      const footX = Math.round(b.x);
+      const footY = Math.round(b.y + 3);
+      drawables.push({
+        sortY: depthOf(footX, footY),
+        draw: () => {
+          k.drawSprite(spr, drawX, drawY, 1, bbAngle, footX, footY);
+          if ((b.hopTimer || 0) > 0.12) {
+            k.drawSprite("fx_alert_bang", footX - 3, drawY - 10, 1, bbAngle, footX, footY);
+          }
+          if (b.bubbleTimer > 0) {
+            const bob = Math.round(Math.sin(tSec * 10 + b.x) * 1.2);
+            const bKey = b.bubbleSprite || "bubble_bandit_sneak";
+            const bSpr = atlas[bKey];
+            const bwLog = bSpr ? (bSpr.width * (bSpr.__pixelScale || 0.5)) : 32;
+            k.drawSprite(bKey, Math.round(footX - bwLog / 2), drawY - 12 + bob, 1, bbAngle, footX, footY);
+          }
+        },
+      });
+    }
+
+    // Opt-In Caper Mode: Friendly 32-Bit Neighborhood Patrol Officers (cheer & reward hero bonuses!)
+    for (const off of streetLife.patrolOfficers || []) {
+      const oTx = off.x / tileSize;
+      const oTy = off.y / tileSize;
+      if (oTx < startX - 2 || oTx > endX + 2 || oTy < startY - 2 || oTy > endY + 2) continue;
+      const step = Math.floor(off.animTimer) % 2;
+      const isCheering = (off.cheerTimer || 0) > 0;
+      const cheerHop = isCheering ? Math.round(Math.abs(Math.sin(tSec * 11)) * -2) : 0;
+      const spr = isCheering
+        ? `patrol_officer_cheer_${off.facing}`
+        : `patrol_officer_${off.facing}_${step}`;
+      const drawX = Math.round(off.x - 11.5);
+      const drawY = Math.round(off.y - 25 + cheerHop);
+      const footX = Math.round(off.x);
+      const footY = Math.round(off.y + 3);
+      drawables.push({
+        sortY: depthOf(footX, footY),
+        draw: () => {
+          k.drawSprite(spr, drawX, drawY, 1, bbAngle, footX, footY);
+          if (off.bubbleTimer > 0) {
+            const bob = Math.round(Math.sin(tSec * 8 + off.x) * 1.2);
+            const bKey = off.bubbleSprite || "bubble_police_patrol";
+            const bSpr = atlas[bKey];
+            const bwLog = bSpr ? (bSpr.width * (bSpr.__pixelScale || 0.5)) : 32;
+            k.drawSprite(bKey, Math.round(footX - bwLog / 2), drawY - 12 + bob, 1, bbAngle, footX, footY);
           }
         },
       });

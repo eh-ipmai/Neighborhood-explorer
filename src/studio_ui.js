@@ -88,6 +88,7 @@ export function createNeighborhoodStudio({
   const selectBiome = document.getElementById("studio-biome");
   const selectSeason = document.getElementById("studio-season");
   const selectLabels = document.getElementById("studio-labels");
+  const chkCaperMode = document.getElementById("studio-caper-mode");
   const selectHairStyle = document.getElementById("studio-hair-style");
   const selectHairColor = document.getElementById("studio-hair-color");
   const selectSkinTone = document.getElementById("studio-skin-tone");
@@ -108,6 +109,7 @@ export function createNeighborhoodStudio({
   const activeTownBadgeEl = document.getElementById("studio-active-town-badge");
   const selectActiveBiome = document.getElementById("studio-active-biome");
   const selectActiveSeason = document.getElementById("studio-active-season");
+  const chkActiveCaperMode = document.getElementById("studio-active-caper-mode");
   const btnApplyBiome = document.getElementById("btn-studio-apply-biome");
   const biomeStatusEl = document.getElementById("studio-biome-status");
   const selectActiveHairStyle = document.getElementById("studio-active-hair-style");
@@ -266,6 +268,7 @@ export function createNeighborhoodStudio({
     const biome = String(selectBiome?.value || "auto");
     const season = String(selectSeason?.value || "auto");
     const labelMode = String(selectLabels?.value || "bilingual");
+    const caperMode = Boolean(chkCaperMode?.checked);
 
     if (!address) {
       setStatus(
@@ -302,6 +305,7 @@ export function createNeighborhoodStudio({
         size,
         biome,
         season,
+        caperMode,
         labelMode,
         customPlacesConfig: preBuildPlaces.length > 0 ? { places: preBuildPlaces } : null,
         onProgress: (ev) => {
@@ -380,6 +384,14 @@ export function createNeighborhoodStudio({
         workingPack.meta?.season ||
         neighborhoodMeta?.season ||
         "fall";
+    }
+    if (chkActiveCaperMode) {
+      chkActiveCaperMode.checked = Boolean(
+        workingPack.worldMap?.meta?.caperMode ??
+          workingPack.meta?.caperMode ??
+          neighborhoodMeta?.caperMode ??
+          false
+      );
     }
     const curHero = resolveHeroProfile(
       workingPack.worldMap?.meta?.heroProfile ||
@@ -464,6 +476,7 @@ export function createNeighborhoodStudio({
   btnApplyBiome?.addEventListener("click", async () => {
     const nextBiome = String(selectActiveBiome?.value || "").trim();
     const nextSeason = String(selectActiveSeason?.value || "").trim();
+    const nextCaperMode = Boolean(chkActiveCaperMode?.checked);
     if (!nextBiome) return;
     try {
       const nextLocalFlair = detectLocalFlair({
@@ -481,6 +494,7 @@ export function createNeighborhoodStudio({
           ...(workingPack.meta || {}),
           biome: nextBiome,
           localFlair: nextLocalFlair,
+          caperMode: nextCaperMode,
           ...(nextSeason ? { season: nextSeason } : {}),
         },
         worldMap: {
@@ -489,12 +503,18 @@ export function createNeighborhoodStudio({
             ...(workingPack.worldMap?.meta || {}),
             biome: nextBiome,
             localFlair: nextLocalFlair,
+            caperMode: nextCaperMode,
             ...(nextSeason ? { season: nextSeason } : {}),
           },
         },
       };
       await persistWorkingPack();
-      setStatus(biomeStatusEl, "✅ Switched biome & season! Reloading neighborhood...");
+      setStatus(
+        biomeStatusEl,
+        nextCaperMode
+          ? "✅ Updated biome, season & Caper Mode ON! Reloading neighborhood..."
+          : "✅ Switched biome & season! Reloading neighborhood..."
+      );
       setTimeout(() => {
         const u = new URL(window.location.href);
         u.searchParams.delete("pack");

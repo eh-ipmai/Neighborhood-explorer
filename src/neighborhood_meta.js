@@ -149,6 +149,7 @@ export function getNeighborhoodMeta(worldMap) {
   const labelMode = rawMeta.labelMode || "bilingual";
   const biomeConfig = getBiomeConfig(worldMap);
   const biome = rawMeta.biome || biomeConfig.id;
+  const caperMode = Boolean(rawMeta.caperMode);
   const season =
     biomeConfig.season ||
     rawMeta.season ||
@@ -203,6 +204,7 @@ export function getNeighborhoodMeta(worldMap) {
     labelMode,
     biome,
     season,
+    caperMode,
     quirks,
     biomeConfig,
     localFlairId,

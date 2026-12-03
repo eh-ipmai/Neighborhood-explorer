@@ -1050,6 +1050,25 @@ export function buildStreetLife(
     }
   });
 
+  const caperMode = Boolean(neighborhoodMeta.caperMode || worldMap?.meta?.caperMode);
+  const bandits = caperMode
+    ? buildCartoonBandits(worldMap, {
+        spawnTile: home,
+        parkOccupiedGrid,
+        graveyardGrid: effectiveGraveGrid,
+        landmarks,
+        usedSpots,
+      })
+    : [];
+  const patrolOfficers = caperMode
+    ? buildPatrolOfficers(worldMap, {
+        spawnTile: home,
+        parkOccupiedGrid,
+        graveyardGrid: effectiveGraveGrid,
+        usedSpots,
+      })
+    : [];
+
   return {
     turkeys,
     squirrels,
@@ -1057,6 +1076,9 @@ export function buildStreetLife(
     dogs,
     mosquitoes,
     hasMosquitoes,
+    caperMode,
+    bandits,
+    patrolOfficers,
     critters,
     protestors,
     mobs,
@@ -1072,6 +1094,267 @@ export function buildStreetLife(
     bikerChants,
     joggerChants,
   };
+}
+
+const PATROL_OFFICER_NAMES = [
+  "Officer Pat",
+  "Officer Maya",
+  "Officer Sam",
+  "Officer Jordan",
+  "Officer Casey",
+  "Officer Alex",
+];
+
+/**
+ * Spawn whimsical cartoon "Snack Bandits" for opt-in Caper Mode (strictly 0 heart damage!).
+ */
+function buildCartoonBandits(
+  worldMap,
+  { spawnTile = null, parkOccupiedGrid = null, graveyardGrid = null, landmarks = [], usedSpots = null } = {}
+) {
+  const { width, height } = worldMap.dimensions;
+  const base = worldMap.layers.base;
+  const collision = worldMap.layers.collision;
+  const tileSize = worldMap.tileSize || 16;
+  const home = spawnTile || worldMap.origin?.spawnTile || { x: Math.floor(width / 2), y: Math.floor(height / 2) };
+  const subgrid = getNavigationSubgrid(worldMap);
+  const useSub = Boolean(subgrid && subgrid.hasVectorRoads);
+  const bandits = [];
+  const used = usedSpots || new Set();
+
+  const mark = (tx, ty, radius = 4) => {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) used.add(`${tx + dx},${ty + dy}`);
+    }
+  };
+  mark(home.x, home.y, 4);
+
+  const canPlace = (tx, ty) => {
+    if (used.has(`${tx},${ty}`)) return false;
+    if (!isTurkeyTile(base, collision, width, height, tx, ty)) return false;
+    if (base[ty * width + tx] === 2) return false;
+    if (parkOccupiedGrid && parkOccupiedGrid[ty * width + tx] === 1) return false;
+    if (graveyardGrid && graveyardGrid[ty * width + tx] !== 0) return false;
+    if (useSub) {
+      const px = tx * tileSize + tileSize * 0.5;
+      const py = ty * tileSize + tileSize * 0.5;
+      if (subgrid.isRoadAtPx(px, py)) return false;
+      const sx = Math.floor(px / subgrid.subCellSize);
+      const sy = Math.floor(py / subgrid.subCellSize);
+      if (subgrid.isSolidAtSub(sx, sy)) return false;
+    }
+    return true;
+  };
+
+  const addBandit = (tx, ty) => {
+    const idx = bandits.length;
+    const h = hash2(tx, ty, 941 + idx * 19);
+    const angle = ((h % 8) * Math.PI) / 4;
+    const px = tx * tileSize + tileSize * 0.5;
+    const py = ty * tileSize + tileSize * 0.5;
+    bandits.push({
+      id: `bandit_${idx}`,
+      variant: idx % 2,
+      name: idx % 2 === 0 ? "Sneaky Snack Bandit" : "Mischievous Coin Bandit",
+      x: px,
+      y: py,
+      homeX: px,
+      homeY: py,
+      vx: Math.cos(angle) * 18,
+      vy: Math.sin(angle) * 18,
+      facing: Math.cos(angle) >= 0 ? "right" : "left",
+      animTimer: (h % 10) * 0.14,
+      dirTimer: 1.5 + (h % 20) * 0.1,
+      alertTimer: 0,
+      fleeTimer: 0,
+      bustedTimer: 0,
+      swipeCooldown: 0,
+      hopTimer: 0,
+      bubbleTimer: 0,
+      bubbleSprite: "bubble_bandit_sneak",
+      soundCooldown: 0,
+      stolenCoins: 0,
+      stolenSnacks: 0,
+    });
+    mark(tx, ty, 5);
+  };
+
+  // Guarantee 2 cartoon bandits within easy spotting distance of Home Base!
+  for (let r = 8; r <= 24 && bandits.length < 2; r++) {
+    for (let dy = -r; dy <= r && bandits.length < 2; dy++) {
+      for (let dx = -r; dx <= r && bandits.length < 2; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const tx = home.x + dx;
+        const ty = home.y + dy;
+        if (canPlace(tx, ty)) addBandit(tx, ty);
+      }
+    }
+  }
+
+  // Spread cartoon bandits across neighborhood sectors
+  const cell = width >= 200 ? 44 : 18;
+  for (let cy0 = 8; cy0 < height - 8; cy0 += cell) {
+    for (let cx0 = 8; cx0 < width - 8; cx0 += cell) {
+      const cellW = Math.min(cell, width - 8 - cx0);
+      const cellH = Math.min(cell, height - 8 - cy0);
+      const seedX = cx0 + (hash2(cx0, cy0, 953) % Math.max(1, cellW));
+      const seedY = cy0 + (hash2(cx0, cy0, 967) % Math.max(1, cellH));
+      let placed = false;
+      for (let r = 0; r <= 12 && !placed; r++) {
+        for (let dy = -r; dy <= r && !placed; dy++) {
+          for (let dx = -r; dx <= r && !placed; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const tx = seedX + dx;
+            const ty = seedY + dy;
+            if (tx < cx0 || tx >= cx0 + cellW || ty < cy0 || ty >= cy0 + cellH) continue;
+            if (canPlace(tx, ty)) {
+              addBandit(tx, ty);
+              placed = true;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return bandits;
+}
+
+/**
+ * Spawn friendly Neighborhood Patrol Officers for opt-in Caper Mode (near Police Precincts,
+ * Home Base, and neighborhood sidewalks — they cheer and reward you for busting Cartoon Bandits!).
+ */
+function buildPatrolOfficers(
+  worldMap,
+  { spawnTile = null, parkOccupiedGrid = null, graveyardGrid = null, usedSpots = null } = {}
+) {
+  const { width, height } = worldMap.dimensions;
+  const base = worldMap.layers.base;
+  const collision = worldMap.layers.collision;
+  const tileSize = worldMap.tileSize || 16;
+  const home = spawnTile || worldMap.origin?.spawnTile || { x: Math.floor(width / 2), y: Math.floor(height / 2) };
+  const subgrid = getNavigationSubgrid(worldMap);
+  const useSub = Boolean(subgrid && subgrid.hasVectorRoads);
+  const officers = [];
+  const used = usedSpots || new Set();
+
+  const isOfficerPx = (ox, oy) => {
+    if (useSub) {
+      const sx = Math.floor(ox / subgrid.subCellSize);
+      const sy = Math.floor(oy / subgrid.subCellSize);
+      if (sx < 8 || sy < 8 || sx >= subgrid.subW - 8 || sy >= subgrid.subH - 8) return false;
+      if (subgrid.isSolidAtSub(sx, sy)) return false;
+      if (subgrid.isRoadAtPx(ox, oy)) return false;
+      const t = subgrid.getSurfaceIdAtSub(sx, sy);
+      return t === 1 || t === 11 || t === 9;
+    }
+    const tx = Math.floor(ox / tileSize);
+    const ty = Math.floor(oy / tileSize);
+    if (tx < 3 || ty < 3 || tx >= width - 3 || ty >= height - 3) return false;
+    const idx = ty * width + tx;
+    if (collision && collision[idx] === 1) return false;
+    const t = base[idx];
+    return t === 1 || t === 11 || t === 9;
+  };
+
+  const addOfficer = (tx, ty) => {
+    if (used.has(`${tx},${ty}`)) return false;
+    if (tx < 3 || ty < 3 || tx >= width - 3 || ty >= height - 3) return false;
+    const idx = ty * width + tx;
+    if (collision && collision[idx] === 1) return false;
+    if (parkOccupiedGrid && parkOccupiedGrid[idx] === 1) return false;
+    if (graveyardGrid && graveyardGrid[idx] !== 0) return false;
+    const t = base[idx];
+    if (!(t === 1 || t === 11 || t === 9)) return false;
+    const cx = tx * tileSize + tileSize * 0.5;
+    const cy = ty * tileSize + tileSize * 0.5;
+    if (!isOfficerPx(cx, cy)) return false;
+
+    const oIdx = officers.length;
+    const h = hash2(tx, ty, 977 + oIdx * 17);
+    const dirs = [
+      { dx: 1, dy: 0 },
+      { dx: -1, dy: 0 },
+      { dx: 0, dy: 1 },
+      { dx: 0, dy: -1 },
+    ].filter(
+      (d) =>
+        isOfficerPx(cx + d.dx * 6, cy + d.dy * 6) &&
+        isOfficerPx(cx + d.dx * 12, cy + d.dy * 12)
+    );
+    const d0 = dirs.length > 0 ? dirs[h % dirs.length] : { dx: 1, dy: 0 };
+    officers.push({
+      id: `officer_${oIdx}`,
+      name: PATROL_OFFICER_NAMES[oIdx % PATROL_OFFICER_NAMES.length],
+      x: cx,
+      y: cy,
+      homeX: cx,
+      homeY: cy,
+      dx: d0.dx,
+      dy: d0.dy,
+      canWalk: dirs.length > 0,
+      speed: 20,
+      facing: d0.dx < 0 ? "left" : "right",
+      animTimer: (h % 10) * 0.2,
+      cheerTimer: 0,
+      bubbleTimer: 0,
+      bubbleSprite: "bubble_police_patrol",
+      greetCooldown: 0,
+    });
+    for (let oy = -5; oy <= 5; oy++) {
+      for (let ox = -5; ox <= 5; ox++) used.add(`${tx + ox},${ty + oy}`);
+    }
+    return true;
+  };
+
+  // 1. Place friendly patrol officers outside every real Police Precinct building!
+  for (const b of worldMap.buildings || []) {
+    if (b?.kind !== "police_station") continue;
+    const bx = Math.round(((b.minX ?? 0) + (b.maxX ?? 0)) * 0.5);
+    const by = Math.round((b.maxY ?? b.minY ?? 0) + 1);
+    let placed = false;
+    for (let r = 0; r <= 8 && !placed; r++) {
+      for (let dy = -r; dy <= r && !placed; dy++) {
+        for (let dx = -r; dx <= r && !placed; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          if (addOfficer(bx + dx, by + dy)) placed = true;
+        }
+      }
+    }
+  }
+
+  // 2. Guarantee 1 friendly Patrol Officer near Home Base so kids can team up right away!
+  let nearHome = false;
+  for (let r = 5; r <= 20 && !nearHome; r++) {
+    for (let dy = -r; dy <= r && !nearHome; dy++) {
+      for (let dx = -r; dx <= r && !nearHome; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (addOfficer(home.x + dx, home.y + dy)) nearHome = true;
+      }
+    }
+  }
+
+  // 3. Distribute Patrol Officers across neighborhood sectors
+  const cell = width >= 200 ? 54 : 20;
+  for (let cy0 = 8; cy0 < height - 8; cy0 += cell) {
+    for (let cx0 = 8; cx0 < width - 8; cx0 += cell) {
+      const cellW = Math.min(cell, width - 8 - cx0);
+      const cellH = Math.min(cell, height - 8 - cy0);
+      const sx = cx0 + (hash2(cx0, cy0, 983) % Math.max(1, cellW));
+      const sy = cy0 + (hash2(cx0, cy0, 991) % Math.max(1, cellH));
+      let placed = false;
+      for (let r = 0; r <= 12 && !placed; r++) {
+        for (let dy = -r; dy <= r && !placed; dy++) {
+          for (let dx = -r; dx <= r && !placed; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            if (addOfficer(sx + dx, sy + dy)) placed = true;
+          }
+        }
+      }
+    }
+  }
+
+  return officers;
 }
 
 /**
@@ -1415,11 +1698,27 @@ export function findNearbyStreetLife(streetLife, px, py, maxDistPx = 28) {
       best = { kind: cr.kind, target: cr, dist: d };
     }
   }
+  for (const b of streetLife.bandits || []) {
+    if ((b.bustedTimer || 0) > 0) continue;
+    const d = Math.hypot(px - b.x, py - b.y);
+    if (d <= maxDistPx + 6 && (!best || d < best.dist)) {
+      best = { kind: "bandit", target: b, dist: d };
+    }
+  }
   for (const sp of streetLife.spookyChars || []) {
     if ((sp.defeatedTimer || 0) > 0) continue;
     const d = Math.hypot(px - sp.x, py - sp.y);
     if (d <= maxDistPx && (!best || d < best.dist)) {
       best = { kind: "spooky", target: sp, dist: d };
+    }
+  }
+  if (!best) {
+    const officerMaxDist = Math.max(maxDistPx, 28);
+    for (const off of streetLife.patrolOfficers || []) {
+      const d = Math.hypot(px - off.x, py - off.y);
+      if (d <= officerMaxDist && (!best || d < best.dist)) {
+        best = { kind: "officer", target: off, dist: d };
+      }
     }
   }
   if (!best) {
@@ -1563,11 +1862,115 @@ export function tossSnackAtAnimal(entry, playerX, playerY, options = {}) {
 }
 
 /**
+ * Bust a whimsical Cartoon Snack Bandit (via Space/E, Sword, Prayer Book, or chasing them near
+ * a Friendly Patrol Officer!), returning any swiped coins/snacks and awarding bonus XP & coins!
+ */
+export function bustCartoonBandit(streetLife, bandit, playerX, playerY, { officer = null } = {}) {
+  if (!bandit || (bandit.bustedTimer || 0) > 0) return null;
+  let nearOfficer = officer;
+  if (!nearOfficer && Array.isArray(streetLife?.patrolOfficers)) {
+    let bestD = 155;
+    for (const off of streetLife.patrolOfficers) {
+      const d = Math.hypot(bandit.x - off.x, bandit.y - off.y);
+      if (d <= bestD) {
+        bestD = d;
+        nearOfficer = off;
+      }
+    }
+  }
+
+  const dx = bandit.x - playerX;
+  const dy = bandit.y - playerY;
+  const len = Math.hypot(dx, dy) || 1;
+  bandit.vx = (dx / len) * 84;
+  bandit.vy = (dy / len) * 84;
+  bandit.facing = bandit.vx >= 0 ? "right" : "left";
+  bandit.bustedTimer = 18.0;
+  bandit.fleeTimer = 5.5;
+  bandit.alertTimer = 1.8;
+  bandit.hopTimer = 0.55;
+  bandit.bubbleSprite = "bubble_bandit_caught";
+  bandit.bubbleTimer = 2.8;
+
+  const returnedCoins = bandit.stolenCoins || 0;
+  const returnedSnacks = bandit.stolenSnacks || 0;
+  bandit.stolenCoins = 0;
+  bandit.stolenSnacks = 0;
+
+  if (nearOfficer) {
+    nearOfficer.cheerTimer = 3.2;
+    nearOfficer.bubbleSprite = "bubble_police_cheer";
+    nearOfficer.bubbleTimer = 3.2;
+    nearOfficer.facing = bandit.x >= nearOfficer.x ? "right" : "left";
+  }
+
+  const officerAssist = Boolean(nearOfficer);
+  const xpReward = officerAssist ? 20 : 15;
+  const coinReward = officerAssist ? 4 : 2;
+  const returnedBits = [];
+  if (returnedCoins > 0) returnedBits.push(`${returnedCoins} coin${returnedCoins === 1 ? "" : "s"}`);
+  if (returnedSnacks > 0) returnedBits.push(`${returnedSnacks} snack${returnedSnacks === 1 ? "" : "s"}`);
+  const returnNote = returnedBits.length > 0 ? ` Got your ${returnedBits.join(" & ")} back!` : "";
+  const toast = officerAssist
+    ? `👮 ${nearOfficer.name}: "GREAT JOB, HERO!" You & the patrol officer busted the ${bandit.name}!${returnNote} (+${xpReward} XP, +${coinReward} coins)`
+    : `🕵️ BUSTED! You yelled "HEY!" and chased off the ${bandit.name}!${returnNote} (+${xpReward} XP, +${coinReward} coins)`;
+
+  return {
+    kind: "bandit",
+    busted: true,
+    officerAssist,
+    officer: nearOfficer || null,
+    returnedCoins,
+    returnedSnacks,
+    xpReward,
+    coinReward,
+    x: bandit.x,
+    y: bandit.y,
+    toast,
+    sound: officerAssist ? "police_cheer" : "bandit_caught",
+  };
+}
+
+/**
  * Share a snack with peaceful sidewalk marchers/protestors (making them cheer happily and step aside!),
  * shoo a bold turkey (making it gobble & dash away with feathers!), or startle a spooky graveyard character.
  */
 export function interactWithStreetLife(streetLife, entry, playerX, playerY, options = {}) {
   if (!entry || !entry.target) return null;
+  if (entry.kind === "bandit") {
+    return bustCartoonBandit(streetLife, entry.target, playerX, playerY);
+  }
+  if (entry.kind === "officer") {
+    const off = entry.target;
+    off.facing = playerX >= off.x ? "right" : "left";
+    off.cheerTimer = 1.8;
+    off.bubbleSprite = "bubble_police_patrol";
+    off.bubbleTimer = 2.8;
+    off.greetCooldown = 4.0;
+    let nearestBandit = null;
+    let bestD = Infinity;
+    for (const b of streetLife?.bandits || []) {
+      if ((b.bustedTimer || 0) > 0) continue;
+      const d = Math.hypot(b.x - off.x, b.y - off.y);
+      if (d < bestD) {
+        bestD = d;
+        nearestBandit = b;
+      }
+    }
+    let hint = "All quiet on the block right now — keep exploring!";
+    if (nearestBandit) {
+      const ang = Math.atan2(nearestBandit.y - off.y, nearestBandit.x - off.x);
+      const dirs = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
+      const dir = dirs[Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+      hint = `A sneaky cartoon Snack Bandit was just spotted to the ${dir}! Shoo 'em off or chase 'em my way for a hero bonus!`;
+    }
+    return {
+      kind: "officer",
+      officerName: off.name || "Patrol Officer",
+      toast: `👮 ${off.name || "Patrol Officer"}: "${hint}"`,
+      sound: "police_cheer",
+    };
+  }
   if (entry.kind === "local") {
     const loc = entry.target;
     const firstGreet = !loc.greeted;
@@ -1886,6 +2289,9 @@ export function updateStreetLife(
     onFeatherBurst = null,
     onPlayerBump = null,
     onJoggerAnnoy = null,
+    onBanditSneak = null,
+    onBanditSwipe = null,
+    onBanditOfficerAssist = null,
   } = {}
 ) {
   if (!streetLife) return;
@@ -2547,6 +2953,163 @@ export function updateStreetLife(
     }
     if (loc.dx !== 0) loc.facing = loc.dx > 0 ? "right" : "left";
   }
+
+  // --- 6. Update Opt-In Caper Mode: Whimsical Cartoon Snack Bandits (0 heart damage!) ---
+  for (const b of streetLife.bandits || []) {
+    const dist = Math.hypot(px - b.x, py - b.y);
+    if (dist > 460 && (b.bustedTimer || 0) <= 0) continue;
+
+    if ((b.bustedTimer || 0) > 0) {
+      b.bustedTimer = Math.max(0, b.bustedTimer - dt);
+      if (b.bustedTimer <= 0) {
+        b.x = b.homeX;
+        b.y = b.homeY;
+        b.fleeTimer = 0;
+        b.alertTimer = 0;
+        b.bubbleTimer = 0;
+      }
+    }
+    if ((b.fleeTimer || 0) > 0) b.fleeTimer = Math.max(0, b.fleeTimer - dt);
+    if ((b.alertTimer || 0) > 0) b.alertTimer = Math.max(0, b.alertTimer - dt);
+    if ((b.swipeCooldown || 0) > 0) b.swipeCooldown = Math.max(0, b.swipeCooldown - dt);
+    if ((b.hopTimer || 0) > 0) b.hopTimer = Math.max(0, b.hopTimer - dt);
+    if ((b.bubbleTimer || 0) > 0) b.bubbleTimer = Math.max(0, b.bubbleTimer - dt);
+    if ((b.soundCooldown || 0) > 0) b.soundCooldown = Math.max(0, b.soundCooldown - dt);
+
+    b.animTimer += dt * ((b.fleeTimer || 0) > 0 ? 15 : 7.5);
+
+    // If an active bandit runs near a Friendly Patrol Officer, the officer catches them red-handed!
+    if ((b.bustedTimer || 0) <= 0 && Array.isArray(streetLife.patrolOfficers)) {
+      let caughtBy = null;
+      for (const off of streetLife.patrolOfficers) {
+        if (Math.hypot(b.x - off.x, b.y - off.y) <= 56) {
+          caughtBy = off;
+          break;
+        }
+      }
+      if (caughtBy && dist <= 260) {
+        const res = bustCartoonBandit(streetLife, b, px, py, { officer: caughtBy });
+        if (res) onBanditOfficerAssist?.(res);
+      }
+    }
+
+    if ((b.bustedTimer || 0) <= 0 && (b.fleeTimer || 0) <= 0) {
+      if (dist < 76) {
+        if (b.soundCooldown <= 0) {
+          b.bubbleSprite = "bubble_bandit_sneak";
+          b.bubbleTimer = 2.0;
+          b.soundCooldown = 4.2;
+          onBanditSneak?.(b);
+        }
+        if (isFasterNow && dist < 38) {
+          const len = dist || 1;
+          b.vx = ((b.x - px) / len) * 74;
+          b.vy = ((b.y - py) / len) * 74;
+          b.fleeTimer = 2.2;
+          b.alertTimer = 1.0;
+          b.hopTimer = 0.42;
+        } else if (dist < 14.5 && (b.swipeCooldown || 0) <= 0) {
+          // Cheeky cartoon "YOINK!" gag (strictly 0 heart damage — honors Rule 8!)
+          const len = dist || 1;
+          b.vx = ((b.x - px) / len) * 66;
+          b.vy = ((b.y - py) / len) * 66;
+          b.fleeTimer = 2.8;
+          b.swipeCooldown = 5.5;
+          b.alertTimer = 0.7;
+          b.hopTimer = 0.42;
+          b.bubbleSprite = "bubble_bandit_swipe";
+          b.bubbleTimer = 2.4;
+          onBanditSwipe?.(b);
+        } else {
+          // Tiptoe cheekily toward the player
+          const len = dist || 1;
+          b.vx = ((px - b.x) / len) * 23;
+          b.vy = ((py - b.y) / len) * 23;
+        }
+      } else {
+        b.dirTimer -= dt;
+        if (b.dirTimer <= 0) {
+          const homeDist = Math.hypot(b.homeX - b.x, b.homeY - b.y);
+          const angle =
+            homeDist > 175
+              ? Math.atan2(b.homeY - b.y, b.homeX - b.x) + (Math.random() - 0.5) * 0.7
+              : Math.random() * Math.PI * 2;
+          const spd = 16 + Math.random() * 8;
+          b.vx = Math.cos(angle) * spd;
+          b.vy = Math.sin(angle) * spd;
+          b.dirTimer = 1.6 + Math.random() * 2.2;
+        }
+      }
+    }
+
+    const bnx = b.x + b.vx * dt;
+    const bny = b.y + b.vy * dt;
+    const bntx = Math.floor(bnx / tileSize);
+    const bnty = Math.floor(bny / tileSize);
+    const banditSubOk = (() => {
+      if (!subgridUpdate || !subgridUpdate.hasVectorRoads) return true;
+      const s = subgridUpdate.getSurfaceIdAtPx(bnx, bny);
+      if (s === 12 || s === 13 || s === 3) return false;
+      return !subgridUpdate.isSolidAtSub(
+        Math.floor(bnx / subgridUpdate.subCellSize),
+        Math.floor(bny / subgridUpdate.subCellSize)
+      );
+    })();
+    if (isTurkeyTile(base, collision, width, height, bntx, bnty) && banditSubOk) {
+      b.x = bnx;
+      b.y = bny;
+    } else {
+      b.vx = -b.vx;
+      b.vy = -b.vy;
+      b.dirTimer = 0.4;
+    }
+    if (Math.abs(b.vx) > 1.5) b.facing = b.vx >= 0 ? "right" : "left";
+  }
+
+  // --- 7. Update Opt-In Caper Mode: Friendly Neighborhood Patrol Officers (0 damage!) ---
+  for (const off of streetLife.patrolOfficers || []) {
+    const dist = Math.hypot(px - off.x, py - off.y);
+    if (dist > 460) continue;
+    if ((off.cheerTimer || 0) > 0) off.cheerTimer = Math.max(0, off.cheerTimer - dt);
+    if ((off.bubbleTimer || 0) > 0) off.bubbleTimer = Math.max(0, off.bubbleTimer - dt);
+    if ((off.greetCooldown || 0) > 0) off.greetCooldown = Math.max(0, off.greetCooldown - dt);
+
+    if (dist < 48 && off.greetCooldown <= 0 && (off.cheerTimer || 0) <= 0) {
+      off.bubbleSprite = "bubble_police_patrol";
+      off.bubbleTimer = 2.4;
+      off.greetCooldown = 7.0;
+      off.facing = px >= off.x ? "right" : "left";
+    }
+
+    if ((off.cheerTimer || 0) > 0 || !off.canWalk) {
+      off.animTimer += dt * 4.5;
+      continue;
+    }
+
+    off.animTimer += dt * 5.8;
+    const onx = off.x + off.dx * off.speed * dt;
+    const ony = off.y + off.dy * off.speed * dt;
+    if (isLocalMovePx(onx + off.dx * 5, ony + off.dy * 5)) {
+      off.x = onx;
+      off.y = ony;
+    } else {
+      const stepProbe = useSubJog ? 8 : tileSize;
+      const turns = [
+        { dx: -off.dy, dy: off.dx },
+        { dx: off.dy, dy: -off.dx },
+        { dx: -off.dx, dy: -off.dy },
+      ].filter((d) => isLocalMovePx(off.x + d.dx * stepProbe, off.y + d.dy * stepProbe));
+      if (turns.length > 0) {
+        const chosen = turns[Math.floor(off.animTimer) % turns.length];
+        off.dx = chosen.dx;
+        off.dy = chosen.dy;
+      } else {
+        off.dx = -off.dx;
+        off.dy = -off.dy;
+      }
+    }
+    if (off.dx !== 0) off.facing = off.dx > 0 ? "right" : "left";
+  }
 }
 
 /**
@@ -2572,6 +3135,7 @@ export function performSwordAttack(
 
   const defeated = [];
   const scaredAnimals = [];
+  const bustedBandits = [];
   for (const sp of streetLife.spookyChars || []) {
     if ((sp.defeatedTimer || 0) > 0) continue;
     const dArc = Math.hypot(sp.x - arcX, sp.y - arcY);
@@ -2635,6 +3199,17 @@ export function performSwordAttack(
     }
   }
 
+  // Bust any whimsical Cartoon Snack Bandits within sword flourish reach!
+  for (const b of streetLife.bandits || []) {
+    if ((b.bustedTimer || 0) > 0) continue;
+    const dArc = Math.hypot(b.x - arcX, b.y - arcY);
+    const dSelf = Math.hypot(b.x - px, b.y - py);
+    if (dArc <= animalReach || dSelf <= 30) {
+      const res = bustCartoonBandit(streetLife, b, px, py);
+      if (res) bustedBandits.push(res);
+    }
+  }
+
   // Harmlessly startle nearby marathon joggers into a funny hop & sprint reaction!
   for (const jg of streetLife.joggers || []) {
     if (Math.hypot(jg.x - arcX, jg.y - arcY) <= animalReach + 6) {
@@ -2645,9 +3220,11 @@ export function performSwordAttack(
     }
   }
 
-  const totalHits = defeated.length + scaredAnimals.length;
+  const totalHits = defeated.length + scaredAnimals.length + bustedBandits.length;
   let toast = "";
-  if (defeated.length > 0 && scaredAnimals.length > 0) {
+  if (bustedBandits.length > 0 && defeated.length === 0 && scaredAnimals.length === 0) {
+    toast = bustedBandits[0].toast;
+  } else if (defeated.length > 0 && scaredAnimals.length > 0) {
     toast = `⚔️ SWISH! Defeated ${defeated.length} graveyard foes & shooed ${scaredAnimals.length} wild critters!`;
   } else if (defeated.length > 0) {
     toast = `⚔️ SWISH! Defeated ${defeated.length} graveyard ${defeated.length === 1 ? "enemy" : "enemies"}! (+${defeated.length * 10} XP)`;
@@ -2660,6 +3237,7 @@ export function performSwordAttack(
     defeatedCount: defeated.length,
     defeated,
     scaredAnimals,
+    bustedBandits,
     toast,
   };
 }
@@ -2745,16 +3323,31 @@ export function performSiddurDispel(
     }
   }
 
-  const dispelledCount = dispelledSpooky + dispelledTurkeys;
+  const bustedBandits = [];
+  for (const b of streetLife.bandits || []) {
+    if ((b.bustedTimer || 0) > 0) continue;
+    if (Math.hypot(b.x - px, b.y - py) <= radiusPx) {
+      const res = bustCartoonBandit(streetLife, b, px, py);
+      if (res) {
+        bustedBandits.push(res);
+        positions.push({ x: b.x, y: b.y, kind: "bandit" });
+      }
+    }
+  }
+
+  const dispelledCount = dispelledSpooky + dispelledTurkeys + bustedBandits.length;
   return {
     dispelledCount,
     dispelledSpooky,
     dispelledProtestors: 0,
     dispelledTurkeys,
+    bustedBandits,
     positions,
     toast:
-      dispelledCount > 0
-        ? `📖 Peace! Your Pocket Prayer Book peacefully calmed ${dispelledCount} spooky ${dispelledCount === 1 ? "foe" : "foes"} in a wave of light!`
-        : "📖 Peace! A warm golden blessing shimmered around you!",
+      bustedBandits.length > 0 && dispelledSpooky === 0 && dispelledTurkeys === 0
+        ? bustedBandits[0].toast
+        : dispelledCount > 0
+          ? `📖 Peace! Your Pocket Prayer Book peacefully calmed ${dispelledCount} spooky ${dispelledCount === 1 ? "foe" : "foes"} in a wave of light!`
+          : "📖 Peace! A warm golden blessing shimmered around you!",
   };
 }

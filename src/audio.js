@@ -439,6 +439,53 @@ export function playMosquitoBuzz() {
   });
 }
 
+/** Playful cartoon pizzicato tiptoe notes when a Snack Bandit sneaks nearby! */
+export function playBanditSneakSfx() {
+  const notes = [330, 349.23, 392, 311.13];
+  notes.forEach((freq, idx) => {
+    setTimeout(() => {
+      playTone({ freq, endFreq: freq * 0.96, duration: 0.055, type: "triangle", volume: 0.042 });
+    }, idx * 78);
+  });
+}
+
+/** Cheeky cartoon "YOINK!" boing when a Snack Bandit swipes a coin or snack (0 heart damage!) */
+export function playBanditSwipeSfx() {
+  playTone({ freq: 440, endFreq: 880, duration: 0.09, type: "triangle", volume: 0.055 });
+  setTimeout(() => {
+    playTone({ freq: 780, endFreq: 320, duration: 0.12, type: "square", volume: 0.04 });
+  }, 85);
+}
+
+/** Hilarious retro slide-whistle + triumphant chime when you bust a Cartoon Snack Bandit! */
+export function playBanditCaughtSfx() {
+  playTone({ freq: 920, endFreq: 380, duration: 0.14, type: "sine", volume: 0.055 });
+  setTimeout(() => {
+    playTone({ freq: 659.25, duration: 0.09, type: "triangle", volume: 0.055 });
+  }, 130);
+  setTimeout(() => {
+    playTone({ freq: 1046.5, duration: 0.16, type: "sine", volume: 0.06 });
+  }, 210);
+}
+
+/** Cheerful neighborhood patrol officer double-trill whistle + bonus reward fanfare! */
+export function playPoliceWhistleSfx() {
+  [0, 120].forEach((delay, idx) => {
+    setTimeout(() => {
+      playTone({
+        freq: idx === 0 ? 1560 : 1760,
+        endFreq: idx === 0 ? 1680 : 1920,
+        duration: 0.09,
+        type: "sine",
+        volume: 0.045,
+      });
+    }, delay);
+  });
+  setTimeout(() => {
+    playTone({ freq: 1174.66, duration: 0.14, type: "triangle", volume: 0.05 });
+  }, 240);
+}
+
 /** Funny nasal retro megaphone protestor chant squawk! */
 export function playProtestorShout() {
   zzfx(0.055, 0.06, 260, 0.005, 0.03, 0.09, 2, 1.2, 0.9, 0.18);

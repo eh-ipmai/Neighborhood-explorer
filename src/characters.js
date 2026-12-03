@@ -3541,6 +3541,148 @@ function bake32BitPoliceOfficerRight(step = 0) {
   return g.toCanvas(0.5, { cx: 23, cy: 50, rx: 10.5, ry: 3.2 });
 }
 
+/**
+ * Bake 32-bit Pure Pixel Friendly Neighborhood Patrol Officer (for Caper Mode —
+ * crisp navy uniform, gleaming gold shield, peaked cap, friendly smile & cheerful waving pose!).
+ */
+function bake32BitPatrolOfficerRight(step = 0, cheer = false) {
+  const g = new PixelGrid(46, 54);
+  const cx = 23;
+  const topY = 3 + (cheer ? -2 : step === 1 ? -1 : 0);
+  const stride = cheer ? 0 : step === 1 ? 3 : -2;
+
+  // Navy patrol trousers + polished boots
+  g.rect(cx - 4 - stride, topY + 33, 5, 11, "#18243b", "pants");
+  g.rect(cx - 5 - stride, topY + 43, 7, 4, "#12141c", "shoe");
+  g.rect(cx + 1 + stride, topY + 33, 5, 11, "#223354", "pants");
+  g.rect(cx + stride, topY + 43, 7, 4, "#12141c", "shoe");
+
+  // Crisp navy Police uniform shirt, utility belt & gleaming gold shield badge!
+  g.rect(cx - 6, topY + 21, 13, 13, "#1d3154", "polo");
+  g.rect(cx - 4, topY + 22, 9, 9, "#2a4575", "polo");
+  g.rect(cx - 6, topY + 31, 13, 3, "#151720", "cap");
+  g.rect(cx, topY + 31, 3, 3, "#f4d35e", "orange");
+  g.rect(cx + 2, topY + 24, 3, 3, "#f4d35e", "orange");
+  g.set(cx + 3, topY + 25, "#fff6b8", "orange");
+  g.rect(cx - 1, topY + 21, 4, 2, "#f0f5fa", "jersey");
+
+  // Friendly arms (waving cheerfully with silver whistle when cheering!)
+  if (cheer) {
+    g.rect(cx + 5, topY + 14, 4, 10, "#1d3154", "polo");
+    g.rect(cx + 6, topY + 10, 4, 4, LIAM_PAL.skinMid, "skin");
+    // Silver patrol whistle glint!
+    g.rect(cx + 9, topY + 10, 3, 2, "#dbe8f5", "jersey");
+    g.set(cx + 10, topY + 9, "#ffffff", "jersey");
+    g.rect(cx - 9, topY + 16, 4, 9, "#1d3154", "polo");
+    g.rect(cx - 9, topY + 12, 3, 4, LIAM_PAL.skinMid, "skin");
+  } else {
+    g.rect(cx - 8, topY + 23 + (step ? 1 : -1), 3, 8, "#182847", "polo");
+    g.rect(cx + 6, topY + 23 + (step ? -1 : 1), 3, 8, "#2a4575", "polo");
+    g.rect(cx + 6, topY + 30 + (step ? -1 : 1), 3, 3, LIAM_PAL.skinMid, "skin");
+  }
+
+  // Sculpted 32-bit smiling face + peaked navy police cap with gold shield!
+  g.ellipse(cx, topY + 13, 7.2, 7.2, LIAM_PAL.skinMid, "skin");
+  g.ellipse(cx + 2, topY + 12, 4.2, 4.4, LIAM_PAL.skinHi, "skin");
+  g.rect(cx + 2, topY + 11, 2, 3, "#1a1822", "skin");
+  g.set(cx + 2, topY + 11, "#ffffff", "skin");
+  g.rect(cx + 5, topY + 11, 2, 3, "#1a1822", "skin");
+  g.set(cx + 5, topY + 11, "#ffffff", "skin");
+  g.rect(cx + 3, topY + 16, 3, 1, LIAM_PAL.mouth, "skin");
+  g.ellipse(cx - 1, topY + 6.5, 8.0, 4.4, "#1a2d4f", "cap");
+  g.rect(cx - 8, topY + 8, 16, 2, "#121724", "cap");
+  g.rect(cx + 4, topY + 9, 8, 2, "#121724", "cap");
+  g.rect(cx + 2, topY + 5, 3, 3, "#f4d35e", "orange");
+  g.set(cx + 3, topY + 6, "#fff6b8", "orange");
+
+  g.applySelOut({ ...LIAM_SELOUT, orange: "#4a3206" });
+  return g.toCanvas(0.5, { cx: 23, cy: 50, rx: 10.5, ry: 3.2 });
+}
+
+/**
+ * Bake 32-bit Pure Pixel Whimsical Cartoon "Snack Bandit" (classic SNES / Beagle Boys style:
+ * black-and-white striped sweater, domino eye mask, knit beanie, burlap snack/loot sack,
+ * tiptoeing stride frames + hilarious startled arms-up flee pose!).
+ */
+function bake32BitBanditRight(variant = 0, step = 0, alert = false) {
+  const g = new PixelGrid(46, 54);
+  const cx = 24;
+  const topY = 4 + (alert ? -2 : step === 1 ? -1 : 0);
+  const stride = alert ? 4 : step === 1 ? 3 : -2;
+  const capCol = variant === 1 ? "#36253b" : "#222630";
+  const capHi = variant === 1 ? "#543b5c" : "#3a4052";
+  const sackMid = variant === 1 ? "#d4aa72" : "#c79a5e";
+  const sackHi = variant === 1 ? "#edd09f" : "#e6c38c";
+  const sackDark = variant === 1 ? "#8f693c" : "#805a30";
+
+  // 1. Bouncy burlap "SNACKS!" loot sack slung behind back (with golden coin/pretzel glint!)
+  const bagY = topY + 17 + (alert ? -2 : step === 1 ? -1 : 0);
+  g.ellipse(cx - 10, bagY + 6, 7.2, 8.2, sackDark, "orange");
+  g.ellipse(cx - 9, bagY + 5, 5.8, 6.6, sackMid, "orange");
+  g.ellipse(cx - 8, bagY + 2, 3.8, 3.6, sackHi, "orange");
+  // Tied sack neck + golden pretzel/coin peeking out!
+  g.rect(cx - 8, bagY - 3, 5, 3, "#8a2b2b", "cap");
+  g.ellipse(cx - 10, bagY + 4, 2.2, 2.2, "#ffd94a", "orange");
+  g.set(cx - 11, bagY + 3, "#fff9cc", "orange");
+
+  // 2. Sneaky dark trousers & tiptoeing sneakers!
+  g.rect(cx - 4 - stride, topY + 33, 5, 10, "#1c1f29", "pants");
+  g.rect(cx - 5 - stride, topY + 42, 7, 4, "#2c3140", "shoe");
+  g.rect(cx - 4 - stride, topY + 45, 6, 1, "#f0f4fa", "jersey");
+  g.rect(cx + 1 + stride, topY + 33, 5, 10, "#292e3d", "pants");
+  g.rect(cx + stride, topY + 42, 7, 4, "#2c3140", "shoe");
+  g.rect(cx + 1 + stride, topY + 45, 6, 1, "#f0f4fa", "jersey");
+
+  // 3. Iconic cartoon black-and-white horizontal striped bandit sweater!
+  for (let row = 0; row < 12; row++) {
+    const isWhite = Math.floor(row / 2) % 2 === 0;
+    const col = isWhite ? "#edf2f7" : "#1f222c";
+    const hi = isWhite ? "#ffffff" : "#383e4f";
+    g.rect(cx - 6, topY + 21 + row, 13, 1, col, isWhite ? "jersey" : "cap");
+    g.rect(cx - 3, topY + 21 + row, 6, 1, hi, isWhite ? "jersey" : "cap");
+  }
+  if (variant === 1) {
+    // Cheeky crimson bandit bandana scarf
+    g.rect(cx - 5, topY + 20, 11, 3, "#c93030", "orange");
+    g.rect(cx - 3, topY + 20, 6, 1, "#ff6b6b", "orange");
+  }
+
+  // 4. Cartoon gloved hands (tiptoeing stealthily forward, OR arms thrown up in "YIKES!" pose!)
+  if (alert) {
+    g.rect(cx + 6, topY + 13, 4, 9, "#1f222c", "cap");
+    g.rect(cx + 6, topY + 10, 4, 3, "#edf2f7", "jersey");
+    g.rect(cx - 9, topY + 13, 4, 8, "#1f222c", "cap");
+    g.rect(cx - 9, topY + 10, 4, 3, "#edf2f7", "jersey");
+  } else {
+    g.rect(cx + 5, topY + 23, 6, 3, "#1f222c", "cap");
+    g.rect(cx + 10, topY + 23, 3, 3, "#edf2f7", "jersey");
+  }
+
+  // 5. Expressive cartoon head, classic black domino eye mask & slouchy knit beanie cap!
+  g.ellipse(cx, topY + 13, 7.0, 6.8, LIAM_PAL.skinMid, "skin");
+  g.ellipse(cx + 2, topY + 12, 4.0, 4.2, LIAM_PAL.skinHi, "skin");
+  // Classic cartoon domino mask across eyes!
+  g.rect(cx - 2, topY + 10, 10, 4, "#151720", "cap");
+  g.rect(cx + 1, topY + 11, 2, 2, "#ffffff", "jersey");
+  g.set(cx + 2, topY + 11, "#151720", "cap");
+  g.rect(cx + 5, topY + 11, 2, 2, "#ffffff", "jersey");
+  g.set(cx + 6, topY + 11, "#151720", "cap");
+  // Cheeky grin (or surprised "O" mouth when busted!)
+  if (alert) {
+    g.rect(cx + 3, topY + 15, 3, 3, "#541a18", "skin");
+  } else {
+    g.rect(cx + 2, topY + 16, 4, 1, "#3d2219", "skin");
+    g.set(cx + 5, topY + 15, "#3d2219", "skin");
+  }
+  // Knit cartoon burglar beanie cap with ribbed cuff
+  g.ellipse(cx - 1, topY + 6.5, 7.4, 4.6, capCol, "cap");
+  g.ellipse(cx - 1, topY + 5, 5.2, 2.4, capHi, "cap");
+  g.rect(cx - 8, topY + 8, 15, 2, "#151720", "cap");
+
+  g.applySelOut({ ...LIAM_SELOUT, orange: "#4d3214" });
+  return g.toCanvas(0.5, { cx: 23, cy: 50, rx: 11.0, ry: 3.2 });
+}
+
 function bake32BitTrafficCone() {
   const g = new PixelGrid(18, 22);
   // Weighted dark rubber octagonal base
@@ -3752,6 +3894,29 @@ export function bake32BitStreetLifeSprites(chants = [], opts = {}) {
   out.traffic_cone = bake32BitTrafficCone();
   out.road_flare_0 = bake32BitRoadFlare(0);
   out.road_flare_1 = bake32BitRoadFlare(1);
+
+  // Caper Mode 32-bit Friendly Patrol Officers & Whimsical Cartoon Snack Bandits!
+  const patR0 = bake32BitPatrolOfficerRight(0, false);
+  const patR1 = bake32BitPatrolOfficerRight(1, false);
+  const patCheerR = bake32BitPatrolOfficerRight(0, true);
+  out.patrol_officer_right_0 = patR0;
+  out.patrol_officer_right_1 = patR1;
+  out.patrol_officer_left_0 = mirrorCanvasHorizontal(patR0);
+  out.patrol_officer_left_1 = mirrorCanvasHorizontal(patR1);
+  out.patrol_officer_cheer_right = patCheerR;
+  out.patrol_officer_cheer_left = mirrorCanvasHorizontal(patCheerR);
+
+  for (let bv = 0; bv < 2; bv++) {
+    const bR0 = bake32BitBanditRight(bv, 0, false);
+    const bR1 = bake32BitBanditRight(bv, 1, false);
+    const bAlR = bake32BitBanditRight(bv, 0, true);
+    out[`bandit_${bv}_right_0`] = bR0;
+    out[`bandit_${bv}_right_1`] = bR1;
+    out[`bandit_${bv}_left_0`] = mirrorCanvasHorizontal(bR0);
+    out[`bandit_${bv}_left_1`] = mirrorCanvasHorizontal(bR1);
+    out[`bandit_${bv}_alert_right`] = bAlR;
+    out[`bandit_${bv}_alert_left`] = mirrorCanvasHorizontal(bAlR);
+  }
 
   // 32-Bit Hero-Grade Animated Annoying Newton Runners / Joggers
   // (3 ultra-detailed sculpted athletic outfits x 4 fluid stride frames x left/right — zero boxy rectangles!)
@@ -4174,6 +4339,31 @@ export function bake32BitStreetLifeSprites(chants = [], opts = {}) {
     bg: "#fff7c2",
     accent: "#1a1c24",
     textColor: "#1a1404",
+  });
+  out.bubble_police_patrol = bakePixelSpeechBubble("ALL CLEAR, KID!", {
+    bg: "#e6f0ff",
+    accent: "#1f59b8",
+    textColor: "#102347",
+  });
+  out.bubble_police_cheer = bakePixelSpeechBubble("GREAT JOB, HERO!", {
+    bg: "#fff9d6",
+    accent: "#2464bd",
+    textColor: "#14274a",
+  });
+  out.bubble_bandit_sneak = bakePixelSpeechBubble("HEH-HEH! SNACKS!", {
+    bg: "#f2effa",
+    accent: "#3d3354",
+    textColor: "#1c1729",
+  });
+  out.bubble_bandit_swipe = bakePixelSpeechBubble("YOINK! HAHA!", {
+    bg: "#fff0d6",
+    accent: "#c94b2b",
+    textColor: "#3d140a",
+  });
+  out.bubble_bandit_caught = bakePixelSpeechBubble("YIKES! BUSTED!", {
+    bg: "#ffe8e6",
+    accent: "#d9322c",
+    textColor: "#4a0f0d",
   });
   out.bubble_fire_clear = bakePixelSpeechBubble("FIRE RESCUE HERE!", {
     bg: "#ffebe8",
