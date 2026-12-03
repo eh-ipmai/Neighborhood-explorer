@@ -1693,7 +1693,7 @@ export function findNearbyStreetLife(streetLife, px, py, maxDistPx = 28) {
     }
   }
   for (const cr of streetLife.critters || []) {
-    if (cr.caught) continue;
+    if (cr.caught || (cr.swattedTimer || 0) > 0) continue;
     const d = Math.hypot(px - cr.x, py - cr.y);
     if (d <= maxDistPx && (!best || d < best.dist)) {
       best = { kind: cr.kind, target: cr, dist: d };
@@ -1767,7 +1767,7 @@ export function findNearbySnackTarget(streetLife, px, py, maxDistPx = 72) {
     }
   }
   for (const cr of streetLife.critters || []) {
-    if (cr.caught || cr.fleeTimer > 0 || (cr.munchTimer || 0) > 0 || (cr.fedTimer || 0) > 0) continue;
+    if (cr.caught || (cr.swattedTimer || 0) > 0 || cr.fleeTimer > 0 || (cr.munchTimer || 0) > 0 || (cr.fedTimer || 0) > 0) continue;
     if (cr.canFeed === false || CRITTER_ARCHETYPES[cr.kind]?.canFeed === false) continue;
     const d = Math.hypot(px - cr.x, py - cr.y);
     if (d <= maxDistPx && (!best || d < best.dist)) {
@@ -2184,7 +2184,7 @@ export function checkStreetLifeContact(
 
   // Wild squirrels, prowling cats & runaway leash-trailing dogs act as nimble neighborhood enemies like turkeys!
   for (const cr of streetLife.critters || []) {
-    if (cr.caught || cr.fleeTimer > 0 || (cr.munchTimer || 0) > 0 || (cr.fedTimer || 0) > 0) continue;
+    if (cr.caught || (cr.swattedTimer || 0) > 0 || cr.fleeTimer > 0 || (cr.munchTimer || 0) > 0 || (cr.fedTimer || 0) > 0) continue;
     const arch = CRITTER_ARCHETYPES[cr.kind];
     const dx = px - cr.x;
     const dy = py - cr.y;
@@ -2474,6 +2474,17 @@ export function updateStreetLife(
   // --- 1b. Update Wild Squirrels, Prowling Cats & Runaway Dogs (with trailing leashes!) ---
   for (const cr of streetLife.critters || []) {
     if (cr.caught) continue;
+    if ((cr.swattedTimer || 0) > 0) {
+      cr.swattedTimer = Math.max(0, cr.swattedTimer - dt);
+      if (cr.swattedTimer <= 0) {
+        cr.x = cr.homeX;
+        cr.y = cr.homeY;
+        cr.fleeTimer = 0;
+        cr.alertTimer = 0;
+        cr.bubbleTimer = 0;
+      }
+      continue;
+    }
     const dist = Math.hypot(px - cr.x, py - cr.y);
     if (dist > 420) continue;
 
@@ -3184,7 +3195,7 @@ export function performSwordAttack(
     }
   }
   for (const cr of streetLife.critters || []) {
-    if (cr.caught) continue;
+    if (cr.caught || (cr.swattedTimer || 0) > 0) continue;
     const dArc = Math.hypot(cr.x - arcX, cr.y - arcY);
     const dSelf = Math.hypot(cr.x - px, cr.y - py);
     if (dArc <= animalReach || dSelf <= 30) {
@@ -3309,7 +3320,7 @@ export function performSiddurDispel(
   }
 
   for (const cr of streetLife.critters || []) {
-    if (cr.caught || cr.fleeTimer > 0) continue;
+    if (cr.caught || (cr.swattedTimer || 0) > 0 || cr.fleeTimer > 0) continue;
     const dx = cr.x - px;
     const dy = cr.y - py;
     const dist = Math.hypot(dx, dy);
@@ -3478,4 +3489,69 @@ export function syncCaughtDogs(streetLife, caughtDogs = []) {
     }
   }
   return count;
+}
+
+/**
+ * Find the closest active buzzing mosquito within swatter-alert range so the Swat button highlights!
+ */
+export function findNearbySwattableMosquito(streetLife, px, py, maxDistPx = 68) {
+  if (!streetLife) return null;
+  let best = null;
+  for (const cr of streetLife.critters || []) {
+    if (cr.kind !== "mosquito" || cr.caught || (cr.swattedTimer || 0) > 0) continue;
+    const d = Math.hypot(px - cr.x, py - cr.y);
+    if (d <= maxDistPx && (!best || d < best.dist)) {
+      best = { kind: "mosquito", target: cr, dist: d };
+    }
+  }
+  return best;
+}
+
+/**
+ * Swing the starter Fly Swatter in front of the explorer to swat buzzing mosquitoes cleanly!
+ */
+export function performSwatterSwat(streetLife, playerState, { reachPx = 48, respawnSec = 25 } = {}) {
+  if (!streetLife || !playerState) {
+    return { swattedCount: 0, swattedMosquitoes: [], toast: "" };
+  }
+  const px = playerState.x;
+  const py = playerState.y;
+  const fx = playerState.facing === "right" ? 1 : playerState.facing === "left" ? -1 : 0;
+  const fy = playerState.facing === "down" ? 1 : playerState.facing === "up" ? -1 : 0;
+  const arcX = px + fx * 18;
+  const arcY = py + fy * 18;
+
+  const swattedMosquitoes = [];
+  for (const cr of streetLife.critters || []) {
+    if (cr.kind !== "mosquito" || cr.caught || (cr.swattedTimer || 0) > 0) continue;
+    const dArc = Math.hypot(cr.x - arcX, cr.y - arcY);
+    const dSelf = Math.hypot(cr.x - px, cr.y - py);
+    if (dArc <= reachPx || dSelf <= 32) {
+      cr.swattedTimer = respawnSec;
+      cr.fleeTimer = 0;
+      cr.alertTimer = 0;
+      cr.bubbleSprite = "bubble_swatted";
+      cr.bubbleTimer = 1.4;
+      swattedMosquitoes.push({
+        id: cr.id,
+        name: cr.name || "Buzzing Mosquito",
+        x: cr.x,
+        y: cr.y,
+      });
+    }
+  }
+
+  let toast = "";
+  if (swattedMosquitoes.length === 1) {
+    toast = "🏸 SMACK! Swatted the buzzing mosquito with your Fly Swatter! (+10 XP, +1 coin)";
+  } else if (swattedMosquitoes.length > 1) {
+    const n = swattedMosquitoes.length;
+    toast = `🏸 MULTI-SMACK! Swatted ${n} buzzing mosquitoes in one swing! (+${n * 10} XP, +${n} coins)`;
+  }
+
+  return {
+    swattedCount: swattedMosquitoes.length,
+    swattedMosquitoes,
+    toast,
+  };
 }

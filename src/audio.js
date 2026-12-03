@@ -503,6 +503,30 @@ export function playDogCatchFanfareSfx() {
   });
 }
 
+/** Snappy whip-like plastic Fly Swatter air-whoosh SFX! */
+export function playSwatterWhooshSfx() {
+  zzfx(0.06, 0.05, 520, 0.002, 0.025, 0.08, 3, 1.1, -4.5, 0.2);
+  playTone({ freq: 580, endFreq: 210, duration: 0.08, type: "triangle", volume: 0.04 });
+}
+
+/** Satisfying crisp comic "SMACK!" slap + descending dizzy mosquito buzz + bonus chime! */
+export function playMosquitoSwatSfx() {
+  // Crisp comic smack transient
+  zzfx(0.09, 0.04, 290, 0.001, 0.015, 0.075, 4, 1.4, -5.0, 0.35);
+  playTone({ freq: 440, endFreq: 130, duration: 0.065, type: "square", volume: 0.055 });
+  // Quick descending dizzy buzz ("bzz-zt!")
+  setTimeout(() => {
+    playTone({ freq: 760, endFreq: 320, duration: 0.08, type: "sawtooth", volume: 0.024 });
+  }, 45);
+  // Bright arcade point chime
+  setTimeout(() => {
+    playTone({ freq: 783.99, duration: 0.07, type: "triangle", volume: 0.045 });
+  }, 110);
+  setTimeout(() => {
+    playTone({ freq: 1046.5, duration: 0.1, type: "triangle", volume: 0.05 });
+  }, 170);
+}
+
 /** Funny nasal retro megaphone protestor chant squawk! */
 export function playProtestorShout() {
   zzfx(0.055, 0.06, 260, 0.005, 0.03, 0.09, 2, 1.2, 0.9, 0.18);

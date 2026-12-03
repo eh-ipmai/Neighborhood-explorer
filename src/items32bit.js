@@ -744,6 +744,113 @@ export function upgradeItemsAndFxTo32Bit(sprites) {
     sprites[`fx_net_sweep_${dir}`] = canvas;
   }
 
+  // 20) Starter Fly Swatter (ergonomic grip, springy steel wire shaft & classic perforated red paddle!)
+  {
+    const { canvas, ctx } = makeHdCanvas(32, 32);
+    pxEllipse(ctx, 19, 13, 11, 10, "rgba(255, 178, 96, 0.24)");
+    // Ergonomic teal grip handle at bottom-left with hanging ring
+    pxEllipse(ctx, 5, 27, 2.6, 2.6, "#1d2228");
+    pxEllipse(ctx, 5, 27, 1.4, 1.4, "#ffe066");
+    pxLine(ctx, 6, 26, 11, 21, 5, "#1d2228");
+    pxLine(ctx, 6, 26, 11, 21, 3, "#2ea89c");
+    pxLine(ctx, 6, 25, 10, 21, 1, "#82efe2");
+    // Springy steel wire shaft
+    pxLine(ctx, 11, 21, 17, 15, 3, "#2c3340");
+    pxLine(ctx, 11, 21, 17, 15, 1, "#dce6f2");
+    // Molded square perforated red/coral swatter paddle (angled diamond-rounded head)
+    px(ctx, 14, 4, 14, 13, "#3d1112");
+    px(ctx, 15, 5, 12, 11, "#e64539");
+    // Highlight & shadow bevels on paddle rim
+    px(ctx, 15, 5, 12, 1, "#ff8b7d");
+    px(ctx, 15, 5, 1, 11, "#ff8b7d");
+    px(ctx, 15, 15, 12, 1, "#9e1f1b");
+    px(ctx, 26, 5, 1, 11, "#9e1f1b");
+    // Crisp perforated fly-swatter grid holes!
+    for (let gy = 7; gy <= 13; gy += 2) {
+      for (let gx = 17; gx <= 24; gx += 2) {
+        px(ctx, gx, gy, 1, 1, "#5c1717");
+      }
+    }
+    // Reinforced paddle neck collar
+    px(ctx, 15, 14, 4, 4, "#3d1112");
+    px(ctx, 16, 15, 2, 2, "#ff7a6b");
+    sprites.item_swatter = canvas;
+  }
+
+  // Directional 2x HD Fly Swatter Slap Arcs (right, left, down, up — 44x44 -> 22x22 logical)
+  for (const dir of ["right", "left", "down", "up"]) {
+    const { canvas, ctx } = makeHdCanvas(44, 44);
+    const mapPt = (x, y) => {
+      if (dir === "left") return [44 - x, y];
+      if (dir === "down") return [44 - y, x];
+      if (dir === "up") return [y, 44 - x];
+      return [x, y];
+    };
+    const drawEl = (cx, cy, rx, ry, col) => {
+      const [tx, ty] = mapPt(cx, cy);
+      const swap = dir === "down" || dir === "up";
+      pxEllipse(ctx, tx, ty, swap ? ry : rx, swap ? rx : ry, col);
+    };
+    const drawLn = (x0, y0, x1, y1, w, col) => {
+      const [ax, ay] = mapPt(x0, y0);
+      const [bx, by] = mapPt(x1, y1);
+      pxLine(ctx, ax, ay, bx, by, w, col);
+    };
+    const drawBox = (x, y, w, h, col) => {
+      const [x0, y0] = mapPt(x, y);
+      const [x1, y1] = mapPt(x + w, y + h);
+      const minX = Math.min(x0, x1);
+      const minY = Math.min(y0, y1);
+      px(ctx, minX, minY, Math.max(1, Math.abs(x1 - x0)), Math.max(1, Math.abs(y1 - y0)), col);
+    };
+    // Punchy golden-coral comic motion-blur slap arc
+    drawEl(26, 22, 15, 16, "rgba(255, 214, 92, 0.28)");
+    drawEl(30, 21, 11, 12, "rgba(255, 118, 92, 0.28)");
+    drawLn(15, 10, 32, 12, 2, "rgba(255, 248, 186, 0.72)");
+    drawLn(16, 33, 33, 30, 2, "rgba(255, 232, 148, 0.65)");
+    // Grip handle & springy steel wire shaft sweeping forward
+    drawLn(4, 29, 12, 25, 5, "#1d2228");
+    drawLn(4, 29, 12, 25, 3, "#2ea89c");
+    drawLn(5, 28, 11, 25, 1, "#82efe2");
+    drawLn(12, 25, 23, 21, 3, "#2c3340");
+    drawLn(12, 25, 23, 21, 1, "#e6eef7");
+    // Classic perforated red fly-swatter paddle slapping forward!
+    drawBox(22, 12, 16, 16, "#3d1112");
+    drawBox(23, 13, 14, 14, "#e64539");
+    drawBox(23, 13, 14, 2, "#ff8b7d");
+    drawBox(23, 25, 14, 2, "#a3201b");
+    for (let gy = 16; gy <= 23; gy += 2) {
+      for (let gx = 25; gx <= 34; gx += 3) {
+        drawBox(gx, gy, 1, 1, "#5c1717");
+      }
+    }
+    // Crisp comic impact sparks at the leading edge
+    drawBox(38, 13, 4, 1, "#fff8cf");
+    drawBox(39, 11, 2, 5, "#fff8cf");
+    drawBox(37, 27, 4, 1, "#ffd447");
+    drawBox(38, 26, 2, 3, "#ffd447");
+    sprites[`fx_swatter_swing_${dir}`] = canvas;
+  }
+
+  // Playful 2x HD Comic "SMACK/POW!" Starburst FX when a mosquito gets swatted (36x36 -> 18x18 logical)
+  {
+    const { canvas, ctx } = makeHdCanvas(36, 36);
+    const cx = 18;
+    const cy = 18;
+    const spikes = 8;
+    for (let i = 0; i < spikes; i++) {
+      const ang = (i / spikes) * Math.PI * 2;
+      const len = i % 2 === 0 ? 15 : 11;
+      pxLine(ctx, cx, cy, Math.round(cx + Math.cos(ang) * len), Math.round(cy + Math.sin(ang) * len), 4, "#4a1410");
+      pxLine(ctx, cx, cy, Math.round(cx + Math.cos(ang) * (len - 1)), Math.round(cy + Math.sin(ang) * (len - 1)), 2, i % 2 === 0 ? "#ff6b35" : "#ffd447");
+    }
+    pxEllipse(ctx, cx, cy, 8.2, 8.2, "#4a1410");
+    pxEllipse(ctx, cx, cy, 6.8, 6.8, "#ff7a3d");
+    pxEllipse(ctx, cx, cy, 4.8, 4.8, "#ffe066");
+    pxEllipse(ctx, cx, cy, 2.4, 2.4, "#ffffff");
+    sprites.fx_swat_pow = canvas;
+  }
+
   // =========================================================================
   // 2. 2x HD COLLECTIBLES (2-Frame Spinning Gold Coin & Glossy Acorn!)
   // =========================================================================

@@ -51,6 +51,8 @@ import {
   playPoliceWhistleSfx,
   playNetSwooshSfx,
   playDogCatchFanfareSfx,
+  playSwatterWhooshSfx,
+  playMosquitoSwatSfx,
   playAnimalFeedSfx,
   playProtestorShout,
   playAnnoyingJoggerSfx,
@@ -105,6 +107,8 @@ import {
   findNearbyCatchableDog,
   performNetCatch,
   syncCaughtDogs,
+  findNearbySwattableMosquito,
+  performSwatterSwat,
 } from "./streetlife.js";
 import { buildRoadTraffic, updateRoadTraffic } from "./traffic.js";
 import { buildParkingLotCars } from "./parking_lots.js";
@@ -699,6 +703,8 @@ async function boot() {
     swordCooldown: 0,
     netSwingTimer: 0,
     netCooldown: 0,
+    swatterSwingTimer: 0,
+    swatterCooldown: 0,
     siddurAuraTimer: 0,
     siddurCooldown: 0,
     jostleTimer: 0,
@@ -1335,6 +1341,65 @@ async function boot() {
     }
   }
 
+  let shownNoMosquitoHint = false;
+  function triggerSwatterSwat() {
+    if (botwTeleport || roadHitCutscene || playerState.koRespawnTimer > 0 || ui?.isGameOverOpen()) return;
+    if (ui?.isMapOpen() || ui?.isDogsOpen() || ui?.isPaintOpen() || ui?.isDialogueOpen() || ui?.isSignOpen() || activeFanfare) return;
+    if (homeInterior.state.active) {
+      ui?.showSafetyToast("🏸 Step outside to swat buzzing mosquitoes with your Fly Swatter!", 2400);
+      return;
+    }
+    if (!questSystem.hasFlySwatter() || playerState.swatterCooldown > 0) return;
+
+    playerState.swatterSwingTimer = 0.24;
+    playerState.swatterCooldown = 0.30;
+    playSwatterWhooshSfx();
+
+    const fxDir = playerState.facing === "right" ? 1 : playerState.facing === "left" ? -1 : 0;
+    const fyDir = playerState.facing === "down" ? 1 : playerState.facing === "up" ? -1 : 0;
+    for (let i = 0; i < 4; i++) {
+      leafParticles.push({
+        x: playerState.x + fxDir * 15 + (Math.random() * 8 - 4),
+        y: playerState.y - 9 + fyDir * 12 + (Math.random() * 6 - 3),
+        vx: fxDir * 28 + (Math.random() * 14 - 7),
+        vy: fyDir * 22 - 10,
+        life: 0.24,
+        sprite: i % 2 === 0 ? "fx_sparkle_gold" : "fx_ember",
+        noGravity: true,
+      });
+    }
+
+    const res = performSwatterSwat(streetLife, playerState, { reachPx: 48 });
+    if (res.swattedCount > 0) {
+      questSystem.recordMosquitoSwat(res.swattedCount);
+      for (const mq of res.swattedMosquitoes) {
+        worldFx.push({ kind: "swat_pow", x: mq.x, y: mq.y - 12, t: 0, duration: 0.45 });
+        for (let i = 0; i < 7; i++) {
+          const ang = (i / 7) * Math.PI * 2;
+          leafParticles.push({
+            x: mq.x,
+            y: mq.y - 12,
+            vx: Math.cos(ang) * 30,
+            vy: Math.sin(ang) * 18 - 18,
+            life: 0.46,
+            sprite: i % 2 === 0 ? "fx_sparkle_gold" : "fx_ember",
+            noGravity: true,
+          });
+        }
+      }
+      playMosquitoSwatSfx();
+      ui?.showSafetyToast(res.toast, 3000);
+    } else {
+      const nearBug = findNearbySwattableMosquito(streetLife, playerState.x, playerState.y, 130);
+      if (nearBug) {
+        ui?.showSafetyToast("🏸 SWISH! Step a little closer to the buzzing mosquito and press T to swat it!", 2000);
+      } else if (!streetLife.hasMosquitoes && !shownNoMosquitoHint) {
+        shownNoMosquitoHint = true;
+        ui?.showSafetyToast("🏸 SWISH! No mosquitoes in this cool season — switch to Summer or a warm town in 🌍 Build Neighborhood!", 3200);
+      }
+    }
+  }
+
   function shareSnackWithProtestor(entry) {
     if (!entry || entry.kind !== "protestor") return null;
     const res = interactWithStreetLife(streetLife, entry, playerState.x, playerState.y, {
@@ -1859,6 +1924,10 @@ async function boot() {
           return;
         }
       }
+      if (nearby.kind === "mosquito" && questSystem.hasFlySwatter()) {
+        triggerSwatterSwat();
+        return;
+      }
       if (
         nearby.kind === "turkey" ||
         Boolean(CRITTER_ARCHETYPES[nearby.kind]) ||
@@ -2213,6 +2282,7 @@ async function boot() {
     onToggleInside: toggleHouseInside,
     onGiveSnack: triggerGiveSnack,
     onUseNet: triggerNetSwing,
+    onUseSwatter: triggerSwatterSwat,
     onToggleDogs: toggleDogsInventory,
     onPetDog: (dog) => {
       playDogBark();
@@ -2258,6 +2328,7 @@ async function boot() {
       questSystem.resetProgress();
       for (const cr of streetLife.critters || []) {
         if (cr.caught) cr.caught = false;
+        if (cr.swattedTimer) cr.swattedTimer = 0;
       }
       questSystem.revealFogAtTile(spawnTile.x, spawnTile.y, 2);
       resetToHome();
@@ -2313,6 +2384,10 @@ async function boot() {
   k.onKeyPress("u", () => {
     if (isTextOrStudioBlocked()) return;
     triggerNetSwing();
+  });
+  k.onKeyPress("t", () => {
+    if (isTextOrStudioBlocked()) return;
+    triggerSwatterSwat();
   });
   k.onKeyPress("b", () => {
     if (isTextOrStudioBlocked()) return;
@@ -2973,6 +3048,12 @@ async function boot() {
     if (playerState.netCooldown > 0) {
       playerState.netCooldown = Math.max(0, playerState.netCooldown - dt);
     }
+    if (playerState.swatterSwingTimer > 0) {
+      playerState.swatterSwingTimer = Math.max(0, playerState.swatterSwingTimer - dt);
+    }
+    if (playerState.swatterCooldown > 0) {
+      playerState.swatterCooldown = Math.max(0, playerState.swatterCooldown - dt);
+    }
     if (playerState.siddurAuraTimer > 0) {
       playerState.siddurAuraTimer = Math.max(0, playerState.siddurAuraTimer - dt);
     }
@@ -3203,6 +3284,8 @@ async function boot() {
         caughtDogsCount: questSystem.state.caughtDogs.length,
         hasNet: questSystem.hasPupNet(),
         nearCatchableDog: false,
+        hasSwatter: questSystem.hasFlySwatter(),
+        nearSwattableMosquito: false,
         hasSnack: questSystem.hasSnack(),
         hearts: playerState.hearts,
         maxHearts: playerState.maxHearts,
@@ -3789,6 +3872,7 @@ async function boot() {
 
     const nearSnackTarget = findNearbySnackTarget(streetLife, playerState.x, playerState.y, 72);
     const nearCatchableDog = findNearbyCatchableDog(streetLife, playerState.x, playerState.y, 64);
+    const nearSwattableMosquito = findNearbySwattableMosquito(streetLife, playerState.x, playerState.y, 68);
     ui.updateHUD({
       tileX: tx,
       tileY: ty,
@@ -3819,6 +3903,8 @@ async function boot() {
       caughtDogsCount: questSystem.state.caughtDogs.length,
       hasNet: questSystem.hasPupNet(),
       nearCatchableDog: Boolean(nearCatchableDog),
+      hasSwatter: questSystem.hasFlySwatter(),
+      nearSwattableMosquito: Boolean(nearSwattableMosquito),
       hasSnack: questSystem.hasSnack(),
       hearts: playerState.hearts,
       maxHearts: playerState.maxHearts,
@@ -4379,6 +4465,30 @@ async function boot() {
             ? pyPos - nh - 8 - reach
             : Math.round(pyPos - nh / 2 - 8);
       k.drawSprite(netKey, nx, ny, 1, heroAngle, pxPos, pyPos);
+    }
+
+    // 2x HD Fly Swatter Slap Arc right in front of the explorer!
+    if (playerState.swatterSwingTimer > 0) {
+      const f = playerState.facing;
+      const swtKey = atlas[`fx_swatter_swing_${f}`] ? `fx_swatter_swing_${f}` : "item_swatter";
+      const swtSpr = atlas[swtKey];
+      const swtW = swtSpr ? swtSpr.width * (swtSpr.__pixelScale || 0.5) : 22;
+      const swtH = swtSpr ? swtSpr.height * (swtSpr.__pixelScale || 0.5) : 22;
+      const sProg = Math.sin(Math.max(0, 1 - playerState.swatterSwingTimer / 0.24) * Math.PI);
+      const reach = Math.round(sProg * 8);
+      const sx =
+        f === "right"
+          ? pxPos + 2 + reach
+          : f === "left"
+            ? pxPos - swtW - 2 - reach
+            : Math.round(pxPos - swtW / 2);
+      const sy =
+        f === "down"
+          ? pyPos - 6 + reach
+          : f === "up"
+            ? pyPos - swtH - 8 - reach
+            : Math.round(pyPos - swtH / 2 - 8);
+      k.drawSprite(swtKey, sx, sy, 1, heroAngle, pxPos, pyPos);
     }
 
     // Overhead Glowing Open Pocket Siddur + Golden Sunburst Halo held aloft during dispel wave!
@@ -5924,7 +6034,7 @@ async function boot() {
 
     // Roving Wild Squirrels, Prowling Cats & Runaway Dogs with Trailing Leashes!
     for (const cr of streetLife.critters || []) {
-      if (cr.caught) continue;
+      if (cr.caught || (cr.swattedTimer || 0) > 0) continue;
       const crTx = cr.x / tileSize;
       const crTy = cr.y / tileSize;
       if (crTx < startX - 2 || crTx > endX + 2 || crTy < startY - 2 || crTy > endY + 2) continue;
@@ -6273,6 +6383,14 @@ async function boot() {
         // Crisp 2x HD comic/SNES sword hit impact cross-flash!
         const hf = p < 0.5 ? 0 : 1;
         k.drawSprite(`fx_hit_slash_${hf}`, Math.round(fx.x - 9), Math.round(fx.y - 9), fade);
+      } else if (fx.kind === "swat_pow") {
+        // Playful 2x HD comic "SMACK!" starburst + rising speech bubble when a mosquito gets swatted!
+        k.drawSprite("fx_swat_pow", Math.round(fx.x - 9), Math.round(fx.y - 9 - p * 4), fade);
+        if (atlas.bubble_swatted) {
+          const bSpr = atlas.bubble_swatted;
+          const bwLog = bSpr.width * (bSpr.__pixelScale || 0.5);
+          k.drawSprite("bubble_swatted", Math.round(fx.x - bwLog / 2), Math.round(fx.y - 20 - p * 12), fade);
+        }
       } else if (fx.kind === "siddur_beam") {
         // Tapered 2x HD golden-sapphire peaceful blessing pillar!
         k.drawSprite("fx_siddur_beam", Math.round(fx.x - 9), Math.round(fx.y - 46), fade * 0.92);

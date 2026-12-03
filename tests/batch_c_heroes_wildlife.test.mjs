@@ -21,12 +21,14 @@ import {
   findNearbyStreetLife,
   findNearbySnackTarget,
   findNearbyCatchableDog,
+  findNearbySwattableMosquito,
   tossSnackAtAnimal,
   interactWithStreetLife,
   bustCartoonBandit,
   performSwordAttack,
   performSiddurDispel,
   performNetCatch,
+  performSwatterSwat,
   syncCaughtDogs,
   getRegionalStreetChants,
 } from "../src/streetlife.js";
@@ -495,6 +497,87 @@ test("Players start with Pup-Catching Net, catch loose dogs cleanly, and persist
     }
     const streetSprites = bake32BitStreetLifeSprites(["MORE SNACKS!"]);
     assert.ok(streetSprites.bubble_dog_caught, "missing bubble_dog_caught");
+  } finally {
+    cleanup();
+  }
+});
+
+test("Players start with Fly Swatter, swat buzzing mosquitoes cleanly, earn XP/coins, and bake 2x HD swatter sprites", () => {
+  const map = makeSyntheticParkMap({ biome: "tropical_coastal", season: "summer" });
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+
+  // 1. Starter inventory always includes fly_swatter and mosquitoesSwatted starts at 0
+  const qs = createQuestSystem({ landmarks: [], quests: [], worldMap: map, storage: mockStorage });
+  assert.equal(qs.hasFlySwatter(), true, "explorer must start with the Fly Swatter");
+  assert.ok(qs.state.inventory.has("fly_swatter"));
+  assert.equal(qs.state.mosquitoesSwatted, 0);
+
+  // 2. Swatting a buzzing mosquito via performSwatterSwat knocks it out cleanly without affecting other critters
+  const sl = buildStreetLife(map);
+  assert.ok(sl.mosquitoes.length >= 1, "warm map should spawn at least 1 buzzing mosquito");
+  const mq = sl.mosquitoes[0];
+  const nonMosquito = sl.critters.find((c) => c.kind !== "mosquito");
+  if (nonMosquito) {
+    nonMosquito.x = mq.x;
+    nonMosquito.y = mq.y;
+  }
+
+  const nearBug = findNearbySwattableMosquito(sl, mq.x - 18, mq.y, 68);
+  assert.equal(nearBug?.target?.id, mq.id);
+
+  const swatRes = performSwatterSwat(sl, { x: mq.x - 18, y: mq.y, facing: "right" }, { reachPx: 48, respawnSec: 10 });
+  assert.ok(swatRes.swattedCount >= 1, "fly swatter should swat nearby mosquito");
+  assert.ok(swatRes.swattedMosquitoes.some((m) => m.id === mq.id));
+  assert.ok(swatRes.toast.includes("SMACK"));
+  assert.ok(mq.swattedTimer > 0, "swatted mosquito must enter swattedTimer cooldown");
+  if (nonMosquito) {
+    assert.ok(!nonMosquito.swattedTimer, "fly swatter must not swat non-mosquito wildlife");
+  }
+
+  // Swatted mosquito cannot be re-targeted or deal bite damage while swattedTimer > 0
+  assert.equal(findNearbySwattableMosquito({ critters: [mq] }, mq.x, mq.y, 48), null);
+  assert.equal(
+    checkStreetLifeContact({ ...sl, critters: [mq], turkeys: [], spookyChars: [] }, { x: mq.x, y: mq.y, hurtTimer: 0 }),
+    null,
+    "swatted mosquito must not bite player"
+  );
+
+  // 3. Recording swats awards XP & coins and persists across reloads
+  const rec = qs.recordMosquitoSwat(swatRes.swattedCount);
+  assert.equal(rec.totalSwatted, swatRes.swattedCount);
+  assert.equal(qs.state.safetyXP, swatRes.swattedCount * 10);
+  assert.equal(qs.state.coins, swatRes.swattedCount);
+
+  const reloaded = createQuestSystem({ landmarks: [], quests: [], worldMap: map, storage: mockStorage });
+  assert.equal(reloaded.hasFlySwatter(), true);
+  assert.equal(reloaded.state.mosquitoesSwatted, swatRes.swattedCount);
+
+  // 4. updateStreetLife ticks swattedTimer down and respawns mosquito at home cleanly
+  updateStreetLife(sl, 11, { x: mq.homeX + 500, y: mq.homeY + 500, hearts: 5, maxHearts: 5, hurtTimer: 0 }, map);
+  assert.equal(mq.swattedTimer, 0, "mosquito should respawn after swattedTimer expires");
+  assert.equal(mq.x, mq.homeX);
+  assert.equal(mq.y, mq.homeY);
+
+  // 5. 2x HD item_swatter, directional fx_swatter_swing_*, fx_swat_pow, and bubble_swatted bake cleanly
+  const cleanup = installMockCanvasDom();
+  try {
+    const itemSprites = {};
+    upgradeItemsAndFxTo32Bit(itemSprites);
+    assert.ok(itemSprites.item_swatter, "missing 2x HD item_swatter");
+    assert.equal(itemSprites.item_swatter.__pixelScale, 0.5);
+    assert.ok(itemSprites.fx_swat_pow, "missing 2x HD fx_swat_pow");
+    assert.equal(itemSprites.fx_swat_pow.__pixelScale, 0.5);
+    for (const dir of ["right", "left", "down", "up"]) {
+      assert.ok(itemSprites[`fx_swatter_swing_${dir}`], `missing fx_swatter_swing_${dir}`);
+      assert.equal(itemSprites[`fx_swatter_swing_${dir}`].__pixelScale, 0.5);
+    }
+    const streetSprites = bake32BitStreetLifeSprites(["MORE SNACKS!"]);
+    assert.ok(streetSprites.bubble_swatted, "missing bubble_swatted");
   } finally {
     cleanup();
   }

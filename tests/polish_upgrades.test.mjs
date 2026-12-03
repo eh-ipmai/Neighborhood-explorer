@@ -536,8 +536,8 @@ test("NPC wave frames, spooky attack poses, 3-frame sword arcs, 2x HD FX sprites
   const utilButtons = [...utilMatch[1].matchAll(/id="(btn-[^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(
     utilButtons,
-    ["btn-net", "btn-inside", "btn-snack", "btn-sword", "btn-siddur"],
-    ".utility-row must only contain the 5 contextual gameplay action buttons (no shortcut clutter)"
+    ["btn-net", "btn-swatter", "btn-inside", "btn-snack", "btn-sword", "btn-siddur"],
+    ".utility-row must only contain the 6 contextual gameplay action buttons (no shortcut clutter)"
   );
   const drawerMatch = html.match(/id="tools-drawer"[\s\S]*?<\/div>\s*<\/div>/);
   assert.ok(drawerMatch, "index.html must contain collapsible #tools-drawer for secondary options");

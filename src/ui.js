@@ -91,6 +91,7 @@ export function createUI({
   onToggleInside,
   onGiveSnack,
   onUseNet,
+  onUseSwatter,
   onToggleDogs,
   onPetDog,
   onUseSword,
@@ -160,6 +161,7 @@ export function createUI({
   const toolsDrawerEl = document.getElementById("tools-drawer");
   const btnInside = document.getElementById("btn-inside");
   const btnNet = document.getElementById("btn-net");
+  const btnSwatter = document.getElementById("btn-swatter");
   const btnSnack = document.getElementById("btn-snack");
   const btnMap = document.getElementById("btn-map");
   const btnSword = document.getElementById("btn-sword");
@@ -627,6 +629,7 @@ export function createUI({
 
   btnInside?.addEventListener("click", () => onToggleInside?.());
   btnNet?.addEventListener("click", () => onUseNet?.());
+  btnSwatter?.addEventListener("click", () => onUseSwatter?.());
   btnDogsHud?.addEventListener("click", () => onToggleDogs?.());
   btnDogsClose?.addEventListener("click", () => setDogsModalOpen(false));
   dogsModalEl?.addEventListener("click", (e) => {
@@ -968,6 +971,8 @@ export function createUI({
     caughtDogsCount = 0,
     hasNet = true,
     nearCatchableDog = false,
+    hasSwatter = true,
+    nearSwattableMosquito = false,
     hasSnack = false,
     hearts = 5,
     maxHearts = 5,
@@ -1025,6 +1030,9 @@ export function createUI({
     setDisplay(btnNet, "netDisp", hasNet && !isInsideHouse ? "inline-flex" : "none");
     setText(btnNet, "netTxt", nearCatchableDog ? "🥅 Catch Pup! (U)" : "🥅 Net (U)");
     setClass(btnNet, "netAct", "active", nearCatchableDog);
+    setDisplay(btnSwatter, "swatterDisp", hasSwatter && !isInsideHouse ? "inline-flex" : "none");
+    setText(btnSwatter, "swatterTxt", nearSwattableMosquito ? "🏸 Swat Bug! (T)" : "🏸 Swat (T)");
+    setClass(btnSwatter, "swatterAct", "active", nearSwattableMosquito);
     setDisplay(btnSword, "swordDisp", hasSword ? "inline-flex" : "none");
     setDisplay(btnSiddur, "siddurDisp", hasSiddur ? "inline-flex" : "none");
     setText(
@@ -1144,7 +1152,7 @@ export function createUI({
           setText(btnLookIcon, "lookIcon", canFeedAnimal ? (hasSnack || gpsAssist ? "🥨" : "🌰") : "🐦");
           setHtml(btnLookLabel, "lookLbl", canFeedAnimal ? "FEED<br/>BIRD" : "SHOO<br/>BIRD");
         } else if (nearbyInteraction.kind === "mosquito") {
-          setText(btnLookIcon, "lookIcon", "🦟");
+          setText(btnLookIcon, "lookIcon", "🏸");
           setHtml(btnLookLabel, "lookLbl", "SWAT<br/>BUG");
         } else if (nearbyInteraction.kind === "bandit") {
           setText(btnLookIcon, "lookIcon", "🕵️");
@@ -1263,7 +1271,7 @@ export function createUI({
         } else if (nearbyInteraction.kind === "roadrunner") {
           label = canFeedAnimal ? "🥨 Roadrunner — Feed a treat!" : "🐦 Roadrunner — Shoo or bring snacks!";
         } else if (nearbyInteraction.kind === "mosquito") {
-          label = "🦟 Buzzing Mosquito — Swat away or Swing Sword!";
+          label = "🦟 Buzzing Mosquito — Press T (Fly Swatter) or Space to Swat!";
         } else if (nearbyInteraction.kind === "bandit") {
           label = `🕵️ ${nearbyInteraction.target?.name || "Snack Bandit"} — Shout "HEY!" or Swing Sword to bust!`;
         } else if (nearbyInteraction.kind === "officer") {

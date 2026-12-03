@@ -73,6 +73,7 @@ export const ITEM_CATALOG = {
   golden_d20: { name: "Golden D20", icon: "🎲", sprite: "item_d20", desc: "Found in Home Base's secret upstairs reading nook! Roll for lucky bonus coins!" },
   bag_of_holding: { name: "Bag of Holding", icon: "🎒", sprite: "item_bag", desc: "Earned in the D&D Basement! Expands your snack pocket up to 12 snacks!" },
   pup_net: { name: "Pup-Catching Net", icon: "🥅", sprite: "item_net", desc: "Starter rescue net — press U or tap Net near loose dogs to safely catch them for your Dog Inventory!" },
+  fly_swatter: { name: "Fly Swatter", icon: "🏸", sprite: "item_swatter", desc: "Starter bug swatter — press T or tap Swat to swat buzzing mosquitoes out of the air!" },
 };
 
 const ALL_OUTFIT_ORDER = ["polo", "baseball", "wetsuit", "link"];
@@ -444,8 +445,9 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
     snacks: 3,
     discoveredLandmarks: new Set(["home_base"]),
     claimedLandmarkRewards: new Set(),
-    inventory: new Set(["folded_map", "pup_net"]),
+    inventory: new Set(["folded_map", "pup_net", "fly_swatter"]),
     caughtDogs: [],
+    mosquitoesSwatted: 0,
     openedHomeSecrets: new Set(),
     completedQuests: new Set(),
     activeQuestId: quests[0]?.id || null,
@@ -484,8 +486,12 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
       if (Array.isArray(saved.inventory)) {
         state.inventory = new Set(saved.inventory);
       }
-      // Every explorer starts with the Pup-Catching Net (including legacy saves!)
+      // Every explorer starts with the Pup-Catching Net & Fly Swatter (including legacy saves!)
       state.inventory.add("pup_net");
+      state.inventory.add("fly_swatter");
+      if (typeof saved.mosquitoesSwatted === "number") {
+        state.mosquitoesSwatted = Math.max(0, Math.floor(saved.mosquitoesSwatted));
+      }
       if (Array.isArray(saved.caughtDogs)) {
         state.caughtDogs = saved.caughtDogs
           .filter((d) => d && typeof d.id === "string" && typeof d.name === "string")
@@ -578,6 +584,7 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
           claimedLandmarkRewards: [...state.claimedLandmarkRewards],
           inventory: [...state.inventory],
           caughtDogs: state.caughtDogs,
+          mosquitoesSwatted: state.mosquitoesSwatted,
           completedQuests: [...state.completedQuests],
           activeQuestId: state.activeQuestId,
           activeStepIndex: state.activeStepIndex,
@@ -605,8 +612,9 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
     state.openedHomeSecrets = new Set();
     state.discoveredLandmarks = new Set(["home_base"]);
     state.claimedLandmarkRewards = new Set();
-    state.inventory = new Set(["folded_map", "pup_net"]);
+    state.inventory = new Set(["folded_map", "pup_net", "fly_swatter"]);
     state.caughtDogs = [];
+    state.mosquitoesSwatted = 0;
     state.completedQuests = new Set();
     state.activeQuestId = quests[0]?.id || null;
     state.activeStepIndex = 0;
@@ -1119,6 +1127,22 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
     return state.inventory.has("pup_net");
   }
 
+  function hasFlySwatter() {
+    return state.inventory.has("fly_swatter");
+  }
+
+  function recordMosquitoSwat(count = 1) {
+    const n = Math.max(0, Math.floor(Number(count) || 0));
+    if (n <= 0) return { totalSwatted: state.mosquitoesSwatted, xpEarned: 0, coinsEarned: 0 };
+    state.mosquitoesSwatted += n;
+    const xpEarned = n * 10;
+    const coinsEarned = n;
+    state.safetyXP += xpEarned;
+    state.coins += coinsEarned;
+    save();
+    return { totalSwatted: state.mosquitoesSwatted, xpEarned, coinsEarned };
+  }
+
   function getCaughtDogs() {
     return [...state.caughtDogs];
   }
@@ -1185,6 +1209,8 @@ export function createQuestSystem({ landmarks = [], quests = [], worldMap, stora
     hasPrayerBook: hasSiddur,
     hasLantern,
     hasPupNet,
+    hasFlySwatter,
+    recordMosquitoSwat,
     getCaughtDogs,
     addCaughtDog,
     getMaxSnacks,

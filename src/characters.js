@@ -4275,6 +4275,11 @@ export function bake32BitStreetLifeSprites(chants = [], opts = {}) {
     accent: "#c93b2b",
     textColor: "#381210",
   });
+  out.bubble_swatted = bakePixelSpeechBubble("SMACK! ★", {
+    bg: "#fff7cc",
+    accent: "#e04836",
+    textColor: "#3a120e",
+  });
   out.bubble_watch_sign = bakePixelSpeechBubble("GOT ANY SNACKS?", {
     bg: "#fff6db",
     accent: "#d97a26",
